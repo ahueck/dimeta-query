@@ -1,10 +1,24 @@
 import sys
 from importlib import resources
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from lark import Lark, Transformer, exceptions, v_args
+from lark import Lark, Transformer, exceptions
 
 from .model import MDGenericTuple, MDNode, MDSpecializedNode
+
+
+_COMMON_LLVM_TYPES = {
+    "half",
+    "float",
+    "double",
+    "fp128",
+    "x86_fp80",
+    "ppc_fp128",
+    "ptr",
+    "void",
+    "label",
+    "metadata",
+}
 
 
 class MetadataParseError(Exception):
@@ -24,69 +38,63 @@ class MetadataTransformer(Transformer[Any, Any]):
             self.node_map[node_id] = MDNode(node_id)
         return self.node_map[node_id]
 
-    @v_args(inline=True)
-    def node_id(self, token: Any) -> MDNode:
+    def node_id(self, children: List[Any]) -> MDNode:
         # Strips '!' if it was somehow included, but based on grammar 
         # "!" (INT | IDENTIFIER), the child is just the INT or IDENTIFIER.
-        return self._get_or_create_node(str(token))
+        return self._get_or_create_node(str(children[0]))
 
     def IDENTIFIER(self, token: Any) -> str:
         s = str(token)
-        # Intern DWARF tags, DI nodes, and common LLVM types to save memory
-        dwarf_prefixes = ('DW_TAG_', 'DW_ATE_', 'DW_OP_', 'DW_LANG_', 'DI')
-        is_dwarf = any(s.startswith(p) for p in dwarf_prefixes)
-        is_type = (s.startswith('i') and s[1:].isdigit()) or s in (
-            'half', 'float', 'double', 'fp128', 'x86_fp80', 'ppc_fp128', 
-            'ptr', 'void', 'label', 'metadata'
-        )
-        if is_dwarf or is_type:
+        # Intern DWARF tags, DI nodes, and common LLVM types to save memory.
+        # This branch order keeps common fast checks cheap.
+        if s.startswith("DW_") or s.startswith("DI"):
+            return sys.intern(s)
+        if s[:1] == "i" and s[1:].isdigit():
+            return sys.intern(s)
+        if s in _COMMON_LLVM_TYPES:
             return sys.intern(s)
         return s
 
     # Streamlined literals via branch aliases
-    def null(self, _: Any) -> None: return None
-    def true(self, _: Any) -> bool: return True
-    def false(self, _: Any) -> bool: return False
-    def operand_list(self, items: Any) -> List[Any]: return list(items)
-    def property_list(self, items: Any) -> Dict[str, Any]: return dict(items)
+    def null(self, _: List[Any]) -> None: return None
+    def true(self, _: List[Any]) -> bool: return True
+    def false(self, _: List[Any]) -> bool: return False
+    def operand_list(self, items: List[Any]) -> List[Any]: return list(items)
+    def property_list(self, items: List[Any]) -> Dict[str, Any]: return dict(items)
 
-    @v_args(inline=True)
-    def property(self, key: Any, value: Any) -> Tuple[str, Any]:
+    def property(self, children: List[Any]) -> tuple[str, Any]:
+        key, value = children
         return (str(key), value)
 
-    @v_args(inline=True)
-    def typed_operand(self, type_token: Any, value: Any) -> Any:
-        return value
+    def typed_operand(self, children: List[Any]) -> Any:
+        return children[1]
 
-    @v_args(inline=True)
-    def int_const(self, token: Any) -> int:
-        return int(token)
+    def int_const(self, children: List[Any]) -> int:
+        return int(children[0])
 
-    @v_args(inline=True)
-    def float_const(self, token: Any) -> float:
-        return float(token)
+    def float_const(self, children: List[Any]) -> float:
+        return float(children[0])
 
-    @v_args(inline=True)
-    def string_lit(self, *tokens: Any) -> str:
+    def string_lit(self, children: List[Any]) -> str:
         # Tokens can be (ESCAPED_STRING,) or ("!", ESCAPED_STRING)
         # We only care about the ESCAPED_STRING token.
-        s = str(tokens[-1])
+        s = str(children[-1])
         return s[1:-1] if s.startswith('"') and s.endswith('"') else s
 
-    def flags(self, items: Any) -> str:
+    def flags(self, items: List[Any]) -> str:
         # items is a list of IDENTIFIER tokens
         return " | ".join(str(item) for item in items)
 
-    @v_args(inline=True)
-    def tuple(self, operands: Any = None) -> MDGenericTuple:
-        ops = operands if operands is not None else []
+    def tuple(self, children: List[Any]) -> MDGenericTuple:
+        ops = children[0] if children else []
         for op in ops:
             if isinstance(op, MDNode):
                 op.ref_count += 1
         return MDGenericTuple(ops)
 
-    @v_args(inline=True)
-    def specialized_node(self, identifier: Any, payload: Any = None) -> MDSpecializedNode:
+    def specialized_node(self, children: List[Any]) -> MDSpecializedNode:
+        identifier = children[0]
+        payload = children[1] if len(children) > 1 else None
         if isinstance(payload, dict):
             for val in payload.values():
                 if isinstance(val, MDNode):
@@ -104,15 +112,15 @@ class MetadataTransformer(Transformer[Any, Any]):
         return node
 
     # Explicit branch handlers for metadata_def aliases
-    @v_args(inline=True)
-    def distinct_def(self, node: MDNode, payload: Any) -> MDNode:
+    def distinct_def(self, children: List[Any]) -> MDNode:
+        node, payload = children
         node._target = payload
         node.is_distinct = True
         node.raw_text = self.source_text
         return node
 
-    @v_args(inline=True)
-    def normal_def(self, node: MDNode, payload: Any) -> MDNode:
+    def normal_def(self, children: List[Any]) -> MDNode:
+        node, payload = children
         node._target = payload
         node.is_distinct = False
         node.raw_text = self.source_text
