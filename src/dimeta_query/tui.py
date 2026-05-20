@@ -42,8 +42,9 @@ if TYPE_CHECKING:
 # Commands that mutate IRManager state and therefore require a source-view refresh.
 _MUTATING_COMMANDS = frozenset({"drop", "sweep", "undo", "redo"})
 
-# Regex for metadata references like !1 or !42.
-_METADATA_REF_RE = re.compile(r"!\d+")
+# Regex for metadata (!1), variable (%var), or global (@global) references.
+# Supports quoted identifiers as well.
+_LLVM_REF_RE = re.compile(r"([!%@](?:\"[^\"]*\"|[a-zA-Z0-9._-]+))")
 
 
 class LlvmDiffView(DiffView):
@@ -272,53 +273,102 @@ class DimetaApp(App[None]):
             pass
 
     async def on_click(self, event: Click) -> None:
-        """Jump to metadata definition on click in the source view."""
+        """Jump to reference definition on click in the source view."""
         try:
-            source_text_area = self.query_one("#source-view", TextArea)
+            ta = self.query_one("#source-view", TextArea)
         except Exception:
             return
 
-        # Only handle left-clicks on the source TextArea.
-        is_source = (event.widget is not source_text_area and
-                     event.control is not source_text_area)
+        is_source = event.widget is not ta and event.control is not ta
         if event.button != 1 or is_source:
             return
 
-        row, col = source_text_area.get_target_document_location(event)
+        row, col = ta.get_target_document_location(event)
         try:
-            line = source_text_area.document.get_line(row)
+            line = ta.document.get_line(row)
         except Exception:
             return
 
-        # Identify which !N (if any) was clicked.
-        clicked_ref: Optional[str] = None
-        for match in _METADATA_REF_RE.finditer(line):
-            if match.start() <= col < match.end():
-                clicked_ref = match.group()
+        ref: Optional[str] = None
+        for m in _LLVM_REF_RE.finditer(line):
+            if m.start() <= col < m.end():
+                ref = m.group()
                 break
 
-        if clicked_ref is None:
-            return
+        if ref:
+            if await self._jump_to_definition(ta, ref, row):
+                ta.focus()
+                event.stop()
+            else:
+                await self._show_text(f"No definition found for {ref}.", language=None)
 
-        # Find the definition line for this ID.
-        ref_id = clicked_ref[1:]
-        # Use (?m) for multiline search and match !N at start of line.
-        pattern = rf"(?m)^!{re.escape(ref_id)}\s*="
-        def_match = re.search(pattern, source_text_area.text)
-        if def_match is None:
-            msg = f"No definition found for {clicked_ref}."
-            await self._show_text(msg, language=None)
-            return
+    async def _jump_to_definition(self, ta: TextArea, ref: str, row: int) -> bool:
+        """Find and jump to the definition of ref (!N, %var, or @global)."""
+        doc = cast("Document", ta.document)
+        # 1. Local search for % (arguments or assignments)
+        if ref.startswith("%"):
+            s = next(
+                (
+                    r
+                    for r in range(row, -1, -1)
+                    if doc.get_line(r).strip().startswith("define ")
+                ),
+                -1,
+            )
+            if s != -1:
+                e = next(
+                    (
+                        r
+                        for r in range(row, doc.line_count)
+                        if doc.get_line(r).strip().startswith("}")
+                    ),
+                    doc.line_count - 1,
+                )
+                line = doc.get_line(s)
+                if ref in line:
+                    loc = (s, line.find(ref))
+                else:
+                    def_pat = re.compile(rf"^\s*{re.escape(ref)}\s*=")
+                    found_loc = next(
+                        (
+                            (r, doc.get_line(r).find(ref))
+                            for r in range(s + 1, e + 1)
+                            if def_pat.search(doc.get_line(r))
+                        ),
+                        None,
+                    )
+                    if found_loc:
+                        loc = found_loc
+                    else:
+                        loc = None
+                if loc:
+                    ta.move_cursor(loc)
+                    ta.move_cursor(
+                        (loc[0], loc[1] + len(ref)), select=True, center=True
+                    )
+                    return True
 
-        # Select the definition token and jump there.
-        doc = cast("Document", source_text_area.document)
-        start_loc = doc.get_location_from_index(def_match.start())
-        end_loc = doc.get_location_from_index(def_match.start() + len(clicked_ref))
-
-        source_text_area.move_cursor(start_loc)
-        source_text_area.move_cursor(end_loc, select=True, center=True)
-        source_text_area.focus()
-        event.stop()
+        # 2. Global search fallback for %, or primary for !, @
+        # Tiered priority: define -> assignment -> declare
+        patterns = [
+            rf"(?m)^define\s+.*{re.escape(ref)}\s*\(",
+            rf"(?m)^{re.escape(ref)}\s*=",
+            rf"(?m)^declare\s+.*{re.escape(ref)}\s*\(",
+        ]
+        for pat in patterns:
+            m = re.search(pat, ta.text)
+            if m:
+                loc = doc.get_location_from_index(m.start())
+                line_txt = doc.get_line(loc[0])
+                col = line_txt.find(ref)
+                if col != -1:
+                    loc = (loc[0], col)
+                ta.move_cursor(loc)
+                ta.move_cursor(
+                    (loc[0], loc[1] + len(ref)), select=True, center=True
+                )
+                return True
+        return False
 
     def _refresh_subtitle(self) -> None:
         self.sub_title = (
@@ -707,3 +757,4 @@ def run_tui(
     """Launch the Textual TUI for the given pre-loaded IR state."""
     app = DimetaApp(manager, history, sandbox_globals, opened_file)
     app.run()
+
