@@ -1,11 +1,11 @@
 import sys
+import threading
 from importlib import resources
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, cast
 
 from lark import Lark, Transformer, exceptions
 
 from .model import MDGenericTuple, MDNode, MDSpecializedNode
-
 
 _COMMON_LLVM_TYPES = {
     "half",
@@ -18,8 +18,13 @@ _COMMON_LLVM_TYPES = {
     "void",
     "label",
     "metadata",
+    "null",
+    "i1",
+    "i8",
+    "i16",
+    "i32",
+    "i64"
 }
-
 
 class MetadataParseError(Exception):
     """Raised when the input text fails to parse as valid LLVM metadata."""
@@ -113,14 +118,16 @@ class MetadataTransformer(Transformer[Any, Any]):
 
     # Explicit branch handlers for metadata_def aliases
     def distinct_def(self, children: List[Any]) -> MDNode:
-        node, payload = children
+        node = cast(MDNode, children[0])
+        payload = children[1]
         node._target = payload
         node.is_distinct = True
         node.raw_text = self.source_text
         return node
 
     def normal_def(self, children: List[Any]) -> MDNode:
-        node, payload = children
+        node = cast(MDNode, children[0])
+        payload = children[1]
         node._target = payload
         node.is_distinct = False
         node.raw_text = self.source_text
@@ -134,6 +141,24 @@ _PARSER = Lark(
     propagate_positions=False,
 )
 
+_TLS = threading.local()
+
+def _get_inline_parser() -> tuple[MetadataTransformer, Lark]:
+    transformer = getattr(_TLS, "transformer", None)
+    parser = getattr(_TLS, "parser", None)
+    if transformer is None or parser is None:
+        transformer = MetadataTransformer("")
+        parser = Lark(
+            _GRAMMAR,
+            start=["metadata_def", "property_list", "operand_list"],
+            parser="lalr",
+            propagate_positions=False,
+            transformer=transformer,
+        )
+        _TLS.transformer = transformer
+        _TLS.parser = parser
+    return transformer, parser
+
 def parse_metadata(line: str, node_map: Optional[Dict[str, MDNode]] = None) -> MDNode:
     """
     Parses a single metadata definition line and updates the node_map.
@@ -142,9 +167,10 @@ def parse_metadata(line: str, node_map: Optional[Dict[str, MDNode]] = None) -> M
     if node_map is None:
         node_map = {}
     try:
-        tree = _PARSER.parse(line, start='metadata_def')
-        transformer = MetadataTransformer(line, node_map)
-        return transformer.transform(tree) # type: ignore
+        transformer, parser = _get_inline_parser()
+        transformer.source_text = line
+        transformer.node_map = node_map
+        return parser.parse(line, start="metadata_def")  # type: ignore[return-value]
     except exceptions.LarkError as e:
         raise MetadataParseError(f"Failed to parse metadata: {e}") from e
 
