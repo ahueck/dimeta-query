@@ -296,13 +296,13 @@ class DimetaApp(App[None]):
                 break
 
         if ref:
-            if await self._jump_to_definition(ta, ref, row):
+            if self._jump_to_definition(ta, ref, row):
                 ta.focus()
                 event.stop()
             else:
                 await self._show_text(f"No definition found for {ref}.", language=None)
 
-    async def _jump_to_definition(self, ta: TextArea, ref: str, row: int) -> bool:
+    def _jump_to_definition(self, ta: TextArea, ref: str, row: int) -> bool:
         """Find and jump to the definition of ref (!N, %var, or @global)."""
         doc = cast("Document", ta.document)
         # 1. Local search for % (arguments or assignments)
@@ -355,8 +355,9 @@ class DimetaApp(App[None]):
             rf"(?m)^{re.escape(ref)}\s*=",
             rf"(?m)^declare\s+.*{re.escape(ref)}\s*\(",
         ]
+        content = ta.text
         for pat in patterns:
-            m = re.search(pat, ta.text)
+            m = re.search(pat, content)
             if m:
                 loc = doc.get_location_from_index(m.start())
                 line_txt = doc.get_line(loc[0])
@@ -605,24 +606,31 @@ class DimetaApp(App[None]):
         merged_flags = self._default_flags()
         merged_flags.update(flags or {})
 
-        buf = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(buf):
-                recognized = cli_module.dispatch_command(
-                    cmd,
-                    merged_flags,
-                    payload,
-                    self.manager,
-                    self.history,
-                    self.sandbox_globals,
-                    self.opened_file,
-                )
-                if not recognized:
-                    print(f"Unknown command: '{cmd}'. Press F1 for help.")
-        except Exception as e:  # safety net — handlers normally swallow errors
-            print(f"Unexpected error: {e}", file=buf)
+        def execute_task() -> tuple[bool, str]:
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    recognized = cli_module.dispatch_command(
+                        cmd,
+                        merged_flags,
+                        payload,
+                        self.manager,
+                        self.history,
+                        self.sandbox_globals,
+                        self.opened_file,
+                    )
+                    if not recognized:
+                        print(f"Unknown command: '{cmd}'. Press F1 for help.")
+            except Exception as e:
+                print(f"Unexpected error: {e}", file=buf)
+            return recognized, buf.getvalue()
 
-        output = buf.getvalue() or "(no output)"
+        worker = self.run_worker(execute_task, thread=True)
+        recognized, output = await worker.wait()
+
+        if not output:
+            output = "(no output)"
+
         # Selectively disable highlighting for non-IR output (errors, status).
         language: Optional[str] = "llvm"
         if not recognized or any(
