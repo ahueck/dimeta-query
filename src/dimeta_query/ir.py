@@ -157,12 +157,14 @@ class IRManager:
 
         return "".join(parts)
 
-    def save_file(self, filepath: str) -> None:
+    def save_file(self, filepath: str, validate: bool = True) -> None:
         """
-        Validates the current graph and writes the IR and metadata nodes back to a file.
+        Validates the current graph (optionally) and writes the IR and metadata 
+        nodes back to a file.
         """
-        unparser = Unparser()
-        unparser.validate(self.node_map)
+        if validate:
+            unparser = Unparser()
+            unparser.validate(self.node_map)
 
         try:
             with open(filepath, "w") as f:

@@ -386,10 +386,8 @@ def _handle_diff_command(
         ) as tmp:
             tmp_file = tmp.name
 
-        manager.save_file(tmp_file)
+        manager.save_file(tmp_file, validate=False)
         subprocess.run(viewer_cmd + [opened_file, tmp_file], check=False)
-    except DanglingReferenceError as e:
-        print(f"Diff Error: {e}")
     except FileNotFoundError:
         print(f"Diff Error: Viewer '{viewer_cmd[0]}' not found.")
     except Exception as e:

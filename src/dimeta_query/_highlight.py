@@ -25,6 +25,7 @@ Two entry points are exposed:
 
 from __future__ import annotations
 
+import bisect
 import warnings
 from importlib.resources import files
 from typing import TYPE_CHECKING, Optional, Tuple, Union
@@ -34,6 +35,43 @@ from textual.content import Content, Span
 if TYPE_CHECKING:
     from tree_sitter import Language
     from tree_sitter import Query as TSQuery
+
+
+class ByteToCharMap:
+    """Efficient mapping from UTF-8 byte offsets to character offsets.
+
+    Instead of a full lookup table, this stores only the locations of
+    multi-byte characters and uses binary search to resolve offsets.
+    This is O(M) memory (where M is number of multi-byte chars) and
+    O(log M) lookup time.
+    """
+
+    def __init__(self, text: str):
+        self._mb_chars: list[tuple[int, int, int]] = []
+        curr_byte = 0
+        for char_idx, ch in enumerate(text):
+            if ord(ch) < 128:
+                curr_byte += 1
+            else:
+                b_len = len(ch.encode("utf-8"))
+                self._mb_chars.append((curr_byte, char_idx, b_len))
+                curr_byte += b_len
+        self._starts = [m[0] for m in self._mb_chars]
+
+    def __getitem__(self, byte_offset: int) -> int:
+        if not self._starts:
+            return byte_offset
+        # Find the latest multi-byte character starting at or before byte_offset
+        idx = bisect.bisect_right(self._starts, byte_offset) - 1
+        if idx == -1:
+            return byte_offset
+        b_start, c_idx, b_len = self._mb_chars[idx]
+        if byte_offset < b_start + b_len:
+            # Inside the multi-byte character
+            return c_idx
+        # After the multi-byte character; everything between here and the
+        # next entry (if any) is single-byte ASCII.
+        return c_idx + 1 + (byte_offset - (b_start + b_len))
 
 
 def load_llvm_language_and_query() -> Optional[Tuple["Language", str]]:
@@ -178,7 +216,7 @@ def highlight_llvm_to_content(text: str) -> Content:
     # characters from format_ascii_tree's tree prefixes) we need a
     # byte->char translation table or every span downstream of the first
     # multibyte char is misaligned.
-    b2c = None if text.isascii() else _byte_to_char_index(text)
+    b2c = None if text.isascii() else ByteToCharMap(text)
 
     spans: list[Span] = []
     for capture_name, nodes in captures.items():
@@ -193,18 +231,3 @@ def highlight_llvm_to_content(text: str) -> Content:
             spans.append(Span(start, end, style))
 
     return Content(text, spans=spans)
-
-
-def _byte_to_char_index(text: str) -> list[int]:
-    """Return a list mapping UTF-8 byte offset -> character offset.
-
-    ``result[byte_offset]`` yields the character offset within ``text``
-    that contains the given byte. The list has length
-    ``len(text.encode("utf-8")) + 1`` so that the end-of-text byte
-    offset is also addressable.
-    """
-    mapping: list[int] = []
-    for char_idx, ch in enumerate(text):
-        mapping.extend([char_idx] * len(ch.encode("utf-8")))
-    mapping.append(len(text))
-    return mapping

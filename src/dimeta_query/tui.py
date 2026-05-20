@@ -34,7 +34,6 @@ from . import cli as cli_module
 from ._highlight import highlight_llvm_to_content, load_llvm_language_and_query
 from .history import HistoryManager
 from .ir import IRManager
-from .unparser import DanglingReferenceError
 
 if TYPE_CHECKING:
     from textual.document._document import Document
@@ -669,15 +668,12 @@ class DimetaApp(App[None]):
                 tmp_path = tmp.name
 
             self._pending_temp_files.append(tmp_path)
-            self.manager.save_file(tmp_path)
+            self.manager.save_file(tmp_path, validate=False)
 
             with open(self.opened_file, "r") as f:
                 code_original = f.read()
             with open(tmp_path, "r") as f:
                 code_modified = f.read()
-        except DanglingReferenceError as e:
-            await self._show_text(f"Diff Error: {e}", language=None)
-            return
         except Exception as e:
             await self._show_text(f"Diff Error: {e}", language=None)
             return
