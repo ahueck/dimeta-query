@@ -85,10 +85,8 @@ class MetadataTransformer(Transformer[Any, Any]):
                 op.ref_count += 1
         return MDGenericTuple(ops)
 
-    @v_args(inline=True, meta=True)
-    def specialized_node(
-        self, meta: Any, identifier: Any, payload: Any = None
-    ) -> MDSpecializedNode:
+    @v_args(inline=True)
+    def specialized_node(self, identifier: Any, payload: Any = None) -> MDSpecializedNode:
         if isinstance(payload, dict):
             for val in payload.values():
                 if isinstance(val, MDNode):
@@ -106,18 +104,18 @@ class MetadataTransformer(Transformer[Any, Any]):
         return node
 
     # Explicit branch handlers for metadata_def aliases
-    @v_args(inline=True, meta=True)
-    def distinct_def(self, meta: Any, node: MDNode, payload: Any) -> MDNode:
+    @v_args(inline=True)
+    def distinct_def(self, node: MDNode, payload: Any) -> MDNode:
         node._target = payload
         node.is_distinct = True
-        node.raw_text = self.source_text[meta.start_pos:meta.end_pos]
+        node.raw_text = self.source_text
         return node
 
-    @v_args(inline=True, meta=True)
-    def normal_def(self, meta: Any, node: MDNode, payload: Any) -> MDNode:
+    @v_args(inline=True)
+    def normal_def(self, node: MDNode, payload: Any) -> MDNode:
         node._target = payload
         node.is_distinct = False
-        node.raw_text = self.source_text[meta.start_pos:meta.end_pos]
+        node.raw_text = self.source_text
         return node
 
 _GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
@@ -125,7 +123,7 @@ _PARSER = Lark(
     _GRAMMAR,
     start=["metadata_def", "property_list", "operand_list"],
     parser="lalr",
-    propagate_positions=True,
+    propagate_positions=False,
 )
 
 def parse_metadata(line: str, node_map: Optional[Dict[str, MDNode]] = None) -> MDNode:
