@@ -12,17 +12,17 @@ import pytest
 pytest.importorskip("textual")
 pytest.importorskip("textual_diff_view")
 
+import dimeta_query.tui as tui_module  # noqa: E402
 from dimeta_query.cli import setup_sandbox_globals  # noqa: E402
 from dimeta_query.history import HistoryManager  # noqa: E402
 from dimeta_query.ir import IRManager  # noqa: E402
 from dimeta_query.tui import DimetaApp  # noqa: E402
-import dimeta_query.tui as tui_module  # noqa: E402
 
 SAMPLE_IR = (
-    'define i32 @main() {\n'
-    'entry:\n'
-    '  ret i32 0\n'
-    '}\n'
+    "define i32 @main() {\n"
+    "entry:\n"
+    "  ret i32 0\n"
+    "}\n"
     '!1 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)\n'
     '!2 = !DIFile(filename: "test.c", directory: "/tmp")\n'
 )
@@ -203,10 +203,10 @@ def test_llvm_highlight_query_compiles_and_includes_metadata_captures():
         warnings.simplefilter("ignore", DeprecationWarning)
         parser = Parser(Language(tree_sitter_llvm.language()))
     snippet = (
-        b'!0 = !DICompileUnit(language: DW_LANG_C99, '
-        b'emissionKind: FullDebug, flags: DIFlagPrototyped)\n'
-        b'!1 = !{!0}\n'
-        b'define void @f() !dbg !0 { ret void }\n'
+        b"!0 = !DICompileUnit(language: DW_LANG_C99, "
+        b"emissionKind: FullDebug, flags: DIFlagPrototyped)\n"
+        b"!1 = !{!0}\n"
+        b"define void @f() !dbg !0 { ret void }\n"
     )
     tree = parser.parse(snippet)
     cur = QueryCursor(query)
@@ -250,8 +250,8 @@ def test_highlight_llvm_to_content_returns_spans():
     from dimeta_query._highlight import highlight_llvm_to_content
 
     text = (
-        '!0 = !DICompileUnit(language: DW_LANG_C99, file: !1, '
-        'emissionKind: FullDebug)\n'
+        "!0 = !DICompileUnit(language: DW_LANG_C99, file: !1, "
+        "emissionKind: FullDebug)\n"
         '!1 = !DIFile(filename: "test.c")\n'
     )
     content = highlight_llvm_to_content(text)
@@ -288,7 +288,7 @@ def test_highlight_llvm_to_content_ascii_tree_prefix():
     from dimeta_query._highlight import highlight_llvm_to_content
 
     text = (
-        '!2 = !DICompileUnit(language: DW_LANG_C99)\n'
+        "!2 = !DICompileUnit(language: DW_LANG_C99)\n"
         ' \u2514\u2500 !0 = !DIFile(filename: "test.c")\n'
     )
     content = highlight_llvm_to_content(text)
@@ -324,7 +324,7 @@ def test_highlight_llvm_to_content_no_dep_returns_plain(monkeypatch):
 
     from dimeta_query._highlight import highlight_llvm_to_content
 
-    text = "!0 = !DIFile(filename: \"x.c\")\n"
+    text = '!0 = !DIFile(filename: "x.c")\n'
     content = highlight_llvm_to_content(text)
     assert content.plain == text
     assert content.spans == []
@@ -366,11 +366,7 @@ async def test_tui_diff_uses_llvm_highlight(tmp_path):
         lines_a, lines_b = dv.highlighted_code_lines
         # At least one rendered line on either side must carry our
         # signature LLVM palette style.
-        all_styles = {
-            s.style
-            for line in lines_a + lines_b
-            for s in line.spans
-        }
+        all_styles = {s.style for line in lines_a + lines_b for s in line.spans}
         assert "$text-primary bold" in all_styles, (
             f"LLVM palette not present in diff content; got styles={all_styles!r}"
         )
@@ -482,7 +478,7 @@ async def test_tui_metadata_click_jump(tmp_path):
         # the definition itself to see if it "jumps" to itself.
         # (valid test of the regex/matching logic).
         # Actually, let's use a more realistic IR with a use.
-        test_ir = "define void @f() !dbg !1\n!1 = !DIBasicType(name: \"int\")\n"
+        test_ir = 'define void @f() !dbg !1\n!1 = !DIBasicType(name: "int")\n'
         ir_file = tmp_path / "jump_test.ll"
         ir_file.write_text(test_ir)
         manager = IRManager()
@@ -515,16 +511,24 @@ async def test_tui_metadata_click_jump(tmp_path):
         # Easier: verify the logic by calling the handler with a fake event that
         # our mocked get_target_document_location will recognize.
         import unittest.mock as mock
+
         patch_path = "get_target_document_location"
         patch_path = "get_target_document_location"
         with mock.patch.object(ta, patch_path, return_value=(0, col)):
             event = Click(
-                widget=ta, x=0, y=0, delta_x=0, delta_y=0, button=1,
-                shift=False, meta=False, ctrl=False
+                widget=ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=1,
+                shift=False,
+                meta=False,
+                ctrl=False,
             )
             await app.on_click(event)
             await pilot.pause()
-    
+
             # Should have jumped to line 2.
             # In our test IR, unparse adds a blank line between IR and metadata.
             assert ta.cursor_location == (2, 2)  # moved to end of !1
@@ -556,7 +560,7 @@ async def test_tui_windowed_backend_metadata_click_jump(tmp_path, monkeypatch):
     monkeypatch.setattr(tui_module, "SOURCE_VIEW_BACKEND", "windowed-textarea")
     monkeypatch.setattr(tui_module, "WINDOWED_SOURCE_VIEW_LINES", 8)
 
-    test_ir = "define void @f() !dbg !1\n!1 = !DIBasicType(name: \"int\")\n"
+    test_ir = 'define void @f() !dbg !1\n!1 = !DIBasicType(name: "int")\n'
     ir_file = tmp_path / "jump_windowed.ll"
     ir_file.write_text(test_ir)
     manager = IRManager()
@@ -573,6 +577,7 @@ async def test_tui_windowed_backend_metadata_click_jump(tmp_path, monkeypatch):
         assert col != -1
 
         import unittest.mock as mock
+
         patch_path = "get_target_document_location"
 
         with mock.patch.object(ta, patch_path, return_value=(0, col)):
@@ -594,20 +599,26 @@ async def test_tui_windowed_backend_metadata_click_jump(tmp_path, monkeypatch):
             assert ta.selection.start == (2, 0)
             assert ta.has_focus
 
-
         # Test clicking a missing ref
         with mock.patch.object(ta, patch_path, return_value=(1, 10)):
             # clicked 'DIBasicType' (No !N there)
             event = Click(
-                widget=ta, x=0, y=0, delta_x=0, delta_y=0, button=1,
-                shift=False, meta=False, ctrl=False
+                widget=ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=1,
+                shift=False,
+                meta=False,
+                ctrl=False,
             )
             await app.on_click(event)
             # Selection should NOT change from the previous jump
             assert ta.selected_text == "!1"
 
         # Click on a non-existent ref (if we had one)
-        test_ir_2 = "call void @f(), !dbg !99\n!1 = !DIBasicType(name: \"int\")\n"
+        test_ir_2 = 'call void @f(), !dbg !99\n!1 = !DIBasicType(name: "int")\n'
         ir_file_2 = tmp_path / "jump_test_2.ll"
         ir_file_2.write_text(test_ir_2)
         manager.parse_file(str(ir_file_2))
@@ -617,8 +628,15 @@ async def test_tui_windowed_backend_metadata_click_jump(tmp_path, monkeypatch):
         col = line_0.find("!99")
         with mock.patch.object(ta, patch_path, return_value=(0, col)):
             event = Click(
-                widget=ta, x=0, y=0, delta_x=0, delta_y=0, button=1,
-                shift=False, meta=False, ctrl=False
+                widget=ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=1,
+                shift=False,
+                meta=False,
+                ctrl=False,
             )
             await app.on_click(event)
             assert "No definition found for !99" in _results_text(app)

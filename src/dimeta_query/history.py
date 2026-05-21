@@ -36,8 +36,7 @@ class GraphSnapshot:
 
     @classmethod
     def capture(cls, manager: "IRManager") -> "GraphSnapshot":
-        """Deep-copy the manager's mutable state into a new snapshots.
-        """
+        """Deep-copy the manager's mutable state into a new snapshots."""
         return cls(
             node_map=copy.deepcopy(manager.node_map),
             ir_lines=list(manager.ir_lines),

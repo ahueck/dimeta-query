@@ -145,16 +145,20 @@ class FullTextAreaSourceView:
         self.text_area.load_text(source_text)
 
     def get_target_document_location(self, event: Click) -> tuple[int, int]:
-        return self.text_area.get_target_document_location(event)
+        row, col = self.text_area.get_target_document_location(event)
+        return int(row), int(col)
 
     def get_cursor_location(self) -> tuple[int, int]:
-        return self.text_area.cursor_location
+        row, col = self.text_area.cursor_location
+        return int(row), int(col)
 
     def get_scroll_offset(self) -> tuple[float, float]:
         offset = self.text_area.scroll_offset
         return offset.x, offset.y
 
-    def restore_view(self, cursor: tuple[int, int], scroll: tuple[float, float]) -> None:
+    def restore_view(
+        self, cursor: tuple[int, int], scroll: tuple[float, float]
+    ) -> None:
         line_count = self.text_area.document.line_count
         if line_count > 0:
             row = min(cursor[0], line_count - 1)
@@ -181,7 +185,9 @@ class FullTextAreaSourceView:
 
 
 class WindowedTextAreaSourceView:
-    def __init__(self, text_area: TextArea, window_lines: int, margin_lines: int) -> None:
+    def __init__(
+        self, text_area: TextArea, window_lines: int, margin_lines: int
+    ) -> None:
         self.text_area = text_area
         self.window_lines = max(100, window_lines)
         self.margin_lines = max(1, margin_lines)
@@ -212,7 +218,9 @@ class WindowedTextAreaSourceView:
 
         self._load_window_start(start)
 
-    def _load_window_start(self, start: int, preserve_global_scroll_y: Optional[int] = None) -> None:
+    def _load_window_start(
+        self, start: int, preserve_global_scroll_y: Optional[int] = None
+    ) -> None:
         if not self._lines:
             self._suppress_scroll_callback = True
             try:
@@ -274,7 +282,9 @@ class WindowedTextAreaSourceView:
         near_top = local_y <= self.margin_lines
 
         if near_bottom and self._window_end < len(self._lines):
-            new_start = min(len(self._lines) - self.window_lines, self._window_start + shift)
+            new_start = min(
+                len(self._lines) - self.window_lines, self._window_start + shift
+            )
             if new_start != self._window_start:
                 self._load_window_start(new_start, preserve_global_scroll_y=global_y)
         elif near_top and self._window_start > 0:
@@ -294,11 +304,15 @@ class WindowedTextAreaSourceView:
         offset = self.text_area.scroll_offset
         return offset.x, self._window_start + offset.y
 
-    def restore_view(self, cursor: tuple[int, int], scroll: tuple[float, float]) -> None:
+    def restore_view(
+        self, cursor: tuple[int, int], scroll: tuple[float, float]
+    ) -> None:
         row = self._clamp_row(cursor[0])
         self._ensure_row_loaded(row)
         local_row, local_col = self._global_to_local(row, cursor[1])
-        local_row = max(0, min(local_row, max(0, self.text_area.document.line_count - 1)))
+        local_row = max(
+            0, min(local_row, max(0, self.text_area.document.line_count - 1))
+        )
         line_text = self.text_area.document.get_line(local_row)
         local_col = max(0, min(local_col, len(line_text)))
         try:
@@ -306,7 +320,13 @@ class WindowedTextAreaSourceView:
         except Exception:
             pass
         try:
-            desired_y = max(0.0, min(scroll[1] - self._window_start, float(self.text_area.document.line_count)))
+            desired_y = max(
+                0.0,
+                min(
+                    scroll[1] - self._window_start,
+                    float(self.text_area.document.line_count),
+                ),
+            )
             self.text_area.scroll_to(x=scroll[0], y=desired_y, animate=False)
         except Exception:
             pass
@@ -317,7 +337,9 @@ class WindowedTextAreaSourceView:
         row = self._clamp_row(row)
         self._ensure_row_loaded(row)
         local_row, local_col = self._global_to_local(row, col)
-        local_row = max(0, min(local_row, max(0, self.text_area.document.line_count - 1)))
+        local_row = max(
+            0, min(local_row, max(0, self.text_area.document.line_count - 1))
+        )
         line_text = self.text_area.document.get_line(local_row)
         start_col = max(0, min(local_col, len(line_text)))
         end_col = max(start_col, min(start_col + max(0, length), len(line_text)))
@@ -435,8 +457,7 @@ class DimetaApp(App[None]):
             can_focus_children=True,
         ):
             yield self._make_llvm_textarea(
-                "Welcome to dimeta-query TUI. "
-                "Press F1 for help, Ctrl+Q to quit.",
+                "Welcome to dimeta-query TUI. Press F1 for help, Ctrl+Q to quit.",
                 id="results-view",
                 show_line_numbers=False,
                 show_cursor=True,
@@ -542,12 +563,20 @@ class DimetaApp(App[None]):
         # 1. Local search for % (arguments or assignments)
         if ref.startswith("%"):
             s = next(
-                (r for r in range(row, -1, -1) if lines[r].strip().startswith("define ")),
+                (
+                    r
+                    for r in range(row, -1, -1)
+                    if lines[r].strip().startswith("define ")
+                ),
                 -1,
             )
             if s != -1:
                 e = next(
-                    (r for r in range(row, len(lines)) if lines[r].strip().startswith("}")),
+                    (
+                        r
+                        for r in range(row, len(lines))
+                        if lines[r].strip().startswith("}")
+                    ),
                     len(lines) - 1,
                 )
                 line = lines[s]
@@ -623,8 +652,7 @@ class DimetaApp(App[None]):
 
     def _refresh_subtitle(self) -> None:
         self.sub_title = (
-            f"{os.path.basename(self.opened_file)} — "
-            f"{len(self.manager.node_map)} nodes"
+            f"{os.path.basename(self.opened_file)} — {len(self.manager.node_map)} nodes"
         )
 
     def _render_source_text(self) -> str:
@@ -790,7 +818,10 @@ class DimetaApp(App[None]):
         if not lines:
             return
 
-        if query == self._source_search_query and self._source_search_last_loc is not None:
+        if (
+            query == self._source_search_query
+            and self._source_search_last_loc is not None
+        ):
             start_row, start_col = self._source_search_last_loc
             start_col = start_col + 1 if forward else start_col - 1
         else:

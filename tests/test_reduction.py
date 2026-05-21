@@ -15,7 +15,7 @@ def test_calculate_shortest_unique_suffixes():
         "src/Kripke/Generate/Data.cpp",
         "single.h",
         "/absolute/path/file.c",
-        "/other/absolute/path/file.c"
+        "/other/absolute/path/file.c",
     ]
 
     results = calculate_shortest_unique_suffixes(paths)
@@ -28,12 +28,10 @@ def test_calculate_shortest_unique_suffixes():
     assert results["/absolute/path/file.c"] == "/absolute/path/file.c"
     assert results["/other/absolute/path/file.c"] == "other/absolute/path/file.c"
 
+
 def test_calculate_shortest_unique_suffixes_collision():
     # One is a suffix of another
-    paths = [
-        "Kernel.h",
-        "src/Kripke/Kernel.h"
-    ]
+    paths = ["Kernel.h", "src/Kripke/Kernel.h"]
     results = calculate_shortest_unique_suffixes(paths)
 
     # Kernel.h is a suffix of src/Kripke/Kernel.h.
@@ -69,10 +67,9 @@ def test_single_vs_multi_level():
 def test_regenerate_difile_text():
     node = MDNode("1")
     node.is_distinct = True
-    target = MDSpecializedNode("DIFile", {
-        "filename": "Kernel.h",
-        "directory": "src/Kripke"
-    })
+    target = MDSpecializedNode(
+        "DIFile", {"filename": "Kernel.h", "directory": "src/Kripke"}
+    )
     node._target = target
 
     text = regenerate_difile_text(node)
@@ -81,35 +78,39 @@ def test_regenerate_difile_text():
 
     node2 = MDNode("2")
     node2.is_distinct = False
-    target2 = MDSpecializedNode("DIFile", {
-        "filename": "main.c",
-        "directory": ""
-    })
+    target2 = MDSpecializedNode("DIFile", {"filename": "main.c", "directory": ""})
     node2._target = target2
     expected = '!2 = !DIFile(filename: "main.c", directory: "")'
     assert regenerate_difile_text(node2) == expected
 
+
 def test_reduce_difile_nodes():
     node1 = MDNode("1")
     node1.is_distinct = True
-    node1._target = MDSpecializedNode("DIFile", {
-        "filename": "Kernel.h",
-        "directory": "/work/src/Kripke",
-        "checksumkind": "CSK_MD5",
-        "checksum": "12345"
-    })
+    node1._target = MDSpecializedNode(
+        "DIFile",
+        {
+            "filename": "Kernel.h",
+            "directory": "/work/src/Kripke",
+            "checksumkind": "CSK_MD5",
+            "checksum": "12345",
+        },
+    )
     node1.raw_text = (
         '!1 = distinct !DIFile(filename: "Kernel.h", '
         'directory: "/work/src/Kripke", checksumkind: CSK_MD5, checksum: "12345")'
     )
 
     node2 = MDNode("2")
-    node2._target = MDSpecializedNode("DIFile", {
-        "filename": "Kernel.h",
-        "directory": "/work/tpl/raja",
-        "checksumkind": "CSK_MD5",
-        "checksum": "67890"
-    })
+    node2._target = MDSpecializedNode(
+        "DIFile",
+        {
+            "filename": "Kernel.h",
+            "directory": "/work/tpl/raja",
+            "checksumkind": "CSK_MD5",
+            "checksum": "67890",
+        },
+    )
     node2.raw_text = (
         '!2 = !DIFile(filename: "Kernel.h", directory: "/work/tpl/raja", '
         'checksumkind: CSK_MD5, checksum: "67890")'
@@ -132,17 +133,14 @@ def test_reduce_difile_nodes():
     assert node2._target.properties["directory"] == "raja"
     assert node2.raw_text == '!2 = !DIFile(filename: "Kernel.h", directory: "raja")'
 
+
 def test_get_full_path():
     node = MDNode("1")
-    node._target = MDSpecializedNode("DIFile", {
-        "filename": "f.c",
-        "directory": "/dir"
-    })
+    node._target = MDSpecializedNode("DIFile", {"filename": "f.c", "directory": "/dir"})
     assert get_full_path(node) == "/dir/f.c"
 
     node2 = MDNode("2")
-    node2._target = MDSpecializedNode("DIFile", {
-        "filename": "/abs/f.c",
-        "directory": "/dir"
-    })
+    node2._target = MDSpecializedNode(
+        "DIFile", {"filename": "/abs/f.c", "directory": "/dir"}
+    )
     assert get_full_path(node2) == "/abs/f.c"

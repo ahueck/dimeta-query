@@ -88,9 +88,9 @@ def load_llvm_language_and_query() -> Optional[Tuple["Language", str]]:
         return None
 
     try:
-        scm = (
-            files("dimeta_query") / "llvm-highlights.scm"
-        ).read_text(encoding="utf-8")
+        scm = (files("dimeta_query") / "llvm-highlights.scm").read_text(
+            encoding="utf-8"
+        )
     except Exception:
         return None
 

@@ -47,6 +47,7 @@ def test_has_property_matcher():
     assert len(res) == 1
     assert res[0].node.id == "1"
 
+
 def test_query_engine_evaluates_node_matchers():
     n1 = MDNode("1")
     n1._target = MDSpecializedNode(
@@ -77,6 +78,7 @@ def test_query_engine_evaluates_node_matchers():
     assert len(res) == 1
     assert res[0].node.id == "1"
 
+
 def test_matcher_supports_fuzzy_and_demangle():
     n1 = MDNode("1")
     n1._target = MDSpecializedNode("DILocalVariable", {"name": "TapeBaseModule<int>"})
@@ -103,6 +105,7 @@ def test_matcher_supports_fuzzy_and_demangle():
     # We won't assert len(res) == 1 because the host might not have cxxfilt,
     # but it shouldn't crash.
 
+
 def test_query_generator_yields_isolated_match_forks():
     # Construct a graph:
     # !1 = composite_type(elements: !2)
@@ -120,11 +123,7 @@ def test_query_generator_yields_isolated_match_forks():
     n2._target = MDGenericTuple([n3, n4])
     n1._target = MDSpecializedNode("DICompositeType", {"elements": n2})
 
-    matcher = composite_type(
-        has_element(
-            local_variable().bind("var")
-        )
-    )
+    matcher = composite_type(has_element(local_variable().bind("var")))
 
     res = list(evaluate_query([n1], matcher))
     assert len(res) == 2
@@ -132,6 +131,7 @@ def test_query_generator_yields_isolated_match_forks():
     # Check that forks have isolated bindings
     bound_nodes = {r.bindings["var"].id for r in res}
     assert bound_nodes == {"3", "4"}
+
 
 def test_query_engine_uses_dfs_with_deque():
     # Construct a very deep chain: !1 -> !2 -> ... -> !2000
@@ -145,7 +145,7 @@ def test_query_engine_uses_dfs_with_deque():
 
     for i in range(1499):
         # type property links to next node
-        nodes[i]._target = MDSpecializedNode("DILocalVariable", {"type": nodes[i+1]})
+        nodes[i]._target = MDSpecializedNode("DILocalVariable", {"type": nodes[i + 1]})
 
     nodes[1499]._target = MDSpecializedNode("DILocalVariable", {"name": "target"})
 
@@ -154,4 +154,3 @@ def test_query_engine_uses_dfs_with_deque():
     res = list(evaluate_query([nodes[0]], matcher))
     assert len(res) == 1
     assert res[0].node.id == "1500"
-
