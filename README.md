@@ -57,6 +57,7 @@ Both the TUI and the classic REPL support the following commands:
 | `undo`                | Revert the last mutating operation (`drop` or `sweep`).                             |
 | `redo`                | Re-apply the most recently undone operation.                                        |
 | `history`             | List the labels currently stored on the undo and redo stacks.                       |
+| `tui`                 | Launch the interactive TUI from the CLI repl.                                       |
 | `help`                | Show detailed command help.                                                         |
 | `exit`                | Exit the session.                                                                   |
 
