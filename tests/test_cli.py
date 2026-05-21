@@ -744,3 +744,17 @@ def test_diff_viewer_not_found(tmp_path):
                             "Diff Error: Viewer 'meld' not found." in str(args)
                             for args, kwargs in mock_print.call_args_list
                         )
+
+
+def test_cli_tui_command(tmp_path):
+    input_file = tmp_path / "test.ll"
+    input_file.write_text("!0 = !{}\n")
+
+    with patch("sys.argv", ["dimeta", str(input_file)]):
+        with patch("builtins.input", side_effect=["tui", "exit"]):
+            with patch("dimeta_query.tui.run_tui") as mock_run_tui:
+                cli.main()
+                assert mock_run_tui.called
+                args, _ = mock_run_tui.call_args
+                # args: (manager, history, sandbox_globals, opened_file)
+                assert args[3] == str(input_file)

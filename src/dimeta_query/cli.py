@@ -101,6 +101,7 @@ Available Commands:
   undo             Undo the last mutating operation (drop / sweep)
   redo             Re-apply the last undone operation
   history          Show available undo/redo entries
+  tui              Launch the interactive TUI
   help             Show this help message
   exit / quit      Exit the REPL
 """.strip()
@@ -586,6 +587,13 @@ def dispatch_command(
         _handle_redo_command(manager, history)
     elif cmd == "history":
         _handle_history_command(history)
+    elif cmd == "tui":
+        try:
+            from .tui import run_tui
+        except ImportError as e:
+            print(f"TUI dependencies not installed: {e}")
+            return True
+        run_tui(manager, history, sandbox_globals, opened_file)
     else:
         return False
     return True
