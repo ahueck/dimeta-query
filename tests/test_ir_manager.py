@@ -198,3 +198,23 @@ def test_ir_manager_numeric_sorting(tmp_path):
     expected_ids = ['!2', '!19', '!20', '!200']
     assert ids == expected_ids
 
+
+def test_ir_manager_falls_back_to_line_parse_for_invalid_chunk(tmp_path, capsys):
+    ll_content = [
+        '; ModuleID = "test.ll"',
+        '!1 = !{!2}',
+        '!2 = !{',
+        '!2 = !{}',
+    ]
+    ll_file = tmp_path / "chunk_fallback.ll"
+    ll_file.write_text("\n".join(ll_content) + "\n")
+
+    manager = IRManager()
+    manager.parse_file(str(ll_file))
+
+    assert manager.metadata_count == 2
+    assert "1" in manager.node_map
+    assert "2" in manager.node_map
+
+    captured = capsys.readouterr()
+    assert "Warning: Failed to parse line: !2 = !{" in captured.out

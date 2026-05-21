@@ -4,7 +4,12 @@ from collections import defaultdict
 from typing import Dict, List, Tuple
 
 from .model import MDNode
-from .parser import MetadataParseError, parse_metadata, validate_graph
+from .parser import (
+    MetadataParseError,
+    parse_metadata,
+    parse_metadata_chunk,
+    validate_graph,
+)
 from .reducers import reduce_difile_nodes
 from .unparser import Unparser
 
@@ -17,6 +22,7 @@ DBG_RECORD_RE = re.compile(r'#dbg_(\w+)\s*\((.*)\)')
 DBG_INTRINSIC_RE = re.compile(r'call\s+.*?(?:@llvm\.dbg\.(\w+))\s*\((.*)\)')
 # 4. Extracts individual !<id> references from within isolated argument strings
 BANG_ID_RE = re.compile(r'!(\d+)')
+METADATA_PARSE_CHUNK_SIZE = 4096
 
 def extract_ir_references(ir_lines: List[str]) -> Dict[str, List[Tuple[str, int]]]:
     """
@@ -84,24 +90,33 @@ class IRManager:
         self.node_map = {}
         self.ir_lines = []
         self.metadata_count = 0
+        metadata_lines: List[str] = []
 
         try:
             with open(filepath, "r") as f:
                 for line in f:
                     stripped = line.strip()
                     if stripped.startswith("!") and "=" in stripped:
-                        try:
-                            parse_metadata(stripped, self.node_map)
-                            self.metadata_count += 1
-                        except MetadataParseError as e:
-                            print(
-                                f"Warning: Failed to parse line: {stripped}"
-                                f"\nReason: {e}"
-                            )
+                        metadata_lines.append(stripped)
                     else:
                         self.ir_lines.append(line)
         except Exception as e:
             raise RuntimeError(f"Failed to read file: {e}") from e
+
+        for i in range(0, len(metadata_lines), METADATA_PARSE_CHUNK_SIZE):
+            chunk = metadata_lines[i:i + METADATA_PARSE_CHUNK_SIZE]
+            try:
+                self.metadata_count += len(parse_metadata_chunk(chunk, self.node_map))
+            except MetadataParseError:
+                for stripped in chunk:
+                    try:
+                        parse_metadata(stripped, self.node_map)
+                        self.metadata_count += 1
+                    except MetadataParseError as e:
+                        print(
+                            f"Warning: Failed to parse line: {stripped}"
+                            f"\nReason: {e}"
+                        )
 
         # Post-parse: extract references from IR lines and validate graph
         self.ir_refs = extract_ir_references(self.ir_lines)

@@ -46,8 +46,16 @@ def format_ascii_tree(
     name_only: bool = False
 ) -> str:
     lines: List[str] = []
+    expanded: Set[str] = set()
+
+    def _ref_text(node: MDNode) -> str:
+        tag_str = ""
+        if node._target and isinstance(node._target, MDSpecializedNode):
+            tag_str = f" = {node._target.dwarf_tag}"
+        return f"<ref to !{node.id}{tag_str}>"
     
     def walk(node: MDNode, prefix: str, visited: Set[str], current_depth: int) -> None:
+        expanded.add(node.id)
         if not prefix: # Root
             lines.append(get_node_text(node, name_only=name_only))
             if depth >= 0 and current_depth >= depth:
@@ -76,6 +84,10 @@ def format_ascii_tree(
                 lines.append(
                     f"{child_prefix}{edge_prefix_char}{label}"
                     f"<cycle to !{child.id}{tag_str}>"
+                )
+            elif child.id in expanded:
+                lines.append(
+                    f"{child_prefix}{edge_prefix_char}{label}{_ref_text(child)}"
                 )
             elif depth < 0 or current_depth + 1 <= depth:
                 node_text = get_node_text(child, name_only=name_only)

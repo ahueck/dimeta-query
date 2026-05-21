@@ -107,3 +107,26 @@ def test_formatter_shallow_output():
     expected_shallow = '!1 = !DW_TAG_1(name: "n1", child: !2)'
     assert output_shallow == expected_shallow
 
+
+def test_formatter_deduplicates_revisited_subtrees():
+    n1 = MDNode("1")
+    n2 = MDNode("2")
+    n3 = MDNode("3")
+    n4 = MDNode("4")
+
+    n4._target = MDSpecializedNode("DW_TAG_4", {})
+    n4.raw_text = '!4 = !DW_TAG_4()'
+
+    n3._target = MDSpecializedNode("DW_TAG_3", {"leaf": n4})
+    n3.raw_text = '!3 = !DW_TAG_3(leaf: !4)'
+
+    n2._target = MDSpecializedNode("DW_TAG_2", {"left": n3, "right": n3})
+    n2.raw_text = '!2 = !DW_TAG_2(left: !3, right: !3)'
+
+    n1._target = MDSpecializedNode("DW_TAG_1", {"child": n2})
+    n1.raw_text = '!1 = !DW_TAG_1(child: !2)'
+
+    output = format_ascii_tree(MatchResult(n1), verbose=True)
+
+    assert output.count('!3 = !DW_TAG_3(leaf: !4)') == 1
+    assert '<ref to !3 = DW_TAG_3>' in output

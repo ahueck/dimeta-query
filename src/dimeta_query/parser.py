@@ -133,10 +133,13 @@ class MetadataTransformer(Transformer[Any, Any]):
         node.raw_text = self.source_text
         return node
 
+    def metadata_defs(self, children: List[Any]) -> List[MDNode]:
+        return [cast(MDNode, child) for child in children]
+
 _GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
 _PARSER = Lark(
     _GRAMMAR,
-    start=["metadata_def", "property_list", "operand_list"],
+    start=["metadata_def", "metadata_defs", "property_list", "operand_list"],
     parser="lalr",
     propagate_positions=False,
 )
@@ -150,7 +153,7 @@ def _get_inline_parser() -> tuple[MetadataTransformer, Lark]:
         transformer = MetadataTransformer("")
         parser = Lark(
             _GRAMMAR,
-            start=["metadata_def", "property_list", "operand_list"],
+            start=["metadata_def", "metadata_defs", "property_list", "operand_list"],
             parser="lalr",
             propagate_positions=False,
             transformer=transformer,
@@ -170,9 +173,40 @@ def parse_metadata(line: str, node_map: Optional[Dict[str, MDNode]] = None) -> M
         transformer, parser = _get_inline_parser()
         transformer.source_text = line
         transformer.node_map = node_map
-        return parser.parse(line, start="metadata_def")  # type: ignore[return-value]
+        return cast(MDNode, parser.parse(line, start="metadata_def"))
     except exceptions.LarkError as e:
         raise MetadataParseError(f"Failed to parse metadata: {e}") from e
+
+
+def parse_metadata_chunk(
+    lines: List[str], node_map: Optional[Dict[str, MDNode]] = None
+) -> List[MDNode]:
+    """
+    Parses multiple metadata definition lines in one Lark invocation.
+    Returns the resolved MDNode list in input order.
+    """
+    if not lines:
+        return []
+    if node_map is None:
+        node_map = {}
+
+    chunk_text = "\n".join(lines)
+    try:
+        transformer, parser = _get_inline_parser()
+        transformer.source_text = ""
+        transformer.node_map = node_map
+        nodes = cast(List[MDNode], parser.parse(chunk_text, start="metadata_defs"))
+    except exceptions.LarkError as e:
+        raise MetadataParseError(f"Failed to parse metadata chunk: {e}") from e
+
+    if len(nodes) != len(lines):
+        raise MetadataParseError(
+            "Failed to parse metadata chunk: parsed node count mismatch"
+        )
+
+    for node, line in zip(nodes, lines):
+        node.raw_text = line
+    return nodes
 
 def validate_graph(node_map: Dict[str, MDNode]) -> List[str]:
     """
