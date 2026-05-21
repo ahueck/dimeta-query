@@ -59,7 +59,7 @@ def test_snapshot_preserves_intra_graph_identity(tmp_path):
     manager = _make_manager_with(
         [
             '!1 = !DIBasicType(name: "int", size: 32)',
-            '!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, size: 64)',
+            "!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, size: 64)",
         ],
         tmp_path,
     )
@@ -326,9 +326,9 @@ def test_cli_new_mutation_clears_redo(tmp_path):
             "builtins.input",
             side_effect=[
                 "drop !1",
-                "undo",      # !1 back, redo has the drop
-                "drop !2",   # this should clear redo
-                "redo",      # should now report Nothing to redo
+                "undo",  # !1 back, redo has the drop
+                "drop !2",  # this should clear redo
+                "redo",  # should now report Nothing to redo
                 "exit",
             ],
         ):
@@ -375,9 +375,7 @@ def test_cli_history_empty(tmp_path):
 
 def test_cli_readonly_commands_do_not_affect_history(tmp_path):
     input_file = tmp_path / "readonly.ll"
-    input_file.write_text(
-        '!0 = !DIBasicType(name: "int", size: 32)\n'
-    )
+    input_file.write_text('!0 = !DIBasicType(name: "int", size: 32)\n')
 
     with patch("sys.argv", ["dimeta", str(input_file)]):
         with patch(
@@ -399,7 +397,7 @@ def test_cli_readonly_commands_do_not_affect_history(tmp_path):
 def test_cli_failed_drop_does_not_record_history(tmp_path):
     """A drop that fails due to active references must not leave a snapshot."""
     input_content = [
-        '!0 = !{!1}',
+        "!0 = !{!1}",
         '!1 = !{!"referenced"}',
     ]
     input_file = tmp_path / "failed_drop.ll"

@@ -1,4 +1,3 @@
-
 import pytest
 
 from dimeta_query.ir import IRManager
@@ -13,15 +12,16 @@ def test_ir_manager_init():
     assert manager.metadata_count == 0
     assert manager.unresolved == []
 
+
 def test_ir_manager_parse_file(tmp_path):
     ll_content = [
         '; ModuleID = "test.ll"',
-        'define void @foo() !dbg !1 {',
-        '  ret void, !dbg !2',
-        '}',
+        "define void @foo() !dbg !1 {",
+        "  ret void, !dbg !2",
+        "}",
         '!1 = !DISubprogram(name: "foo", scope: !3)',
-        '!2 = !DILocation(line: 1, column: 1, scope: !1)',
-        '!3 = !DIFile(filename: "test.c", directory: "/tmp")'
+        "!2 = !DILocation(line: 1, column: 1, scope: !1)",
+        '!3 = !DIFile(filename: "test.c", directory: "/tmp")',
     ]
     ll_file = tmp_path / "test.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -44,10 +44,9 @@ def test_ir_manager_parse_file(tmp_path):
     assert "2" in manager.ir_refs
     assert ("dbg", 2) in manager.ir_refs["2"]
 
+
 def test_ir_manager_unresolved(tmp_path):
-    ll_content = [
-        '!1 = !DISubprogram(name: "foo", scope: !2)'
-    ]
+    ll_content = ['!1 = !DISubprogram(name: "foo", scope: !2)']
     ll_file = tmp_path / "unresolved.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
 
@@ -59,23 +58,25 @@ def test_ir_manager_unresolved(tmp_path):
     assert manager.node_map["2"]._target is None
     assert "2" in manager.unresolved
 
+
 def test_ir_manager_file_not_found():
     manager = IRManager()
     with pytest.raises(FileNotFoundError):
         manager.parse_file("non_existent_file.ll")
 
+
 def test_ir_manager_complex_refs(tmp_path):
     ll_content = [
-        '#dbg_value(!1, !2, !DIExpression(), !3)',
-        'call void @llvm.dbg.declare(metadata !4, metadata !5, '
-        'metadata !DIExpression()), !dbg !6',
+        "#dbg_value(!1, !2, !DIExpression(), !3)",
+        "call void @llvm.dbg.declare(metadata !4, metadata !5, "
+        "metadata !DIExpression()), !dbg !6",
         '!1 = !{!"val"}',
         '!2 = !DILocalVariable(name: "v", scope: !7)',
-        '!3 = !DILocation(line: 1, column: 1, scope: !7)',
+        "!3 = !DILocation(line: 1, column: 1, scope: !7)",
         '!4 = !{!"ptr"}',
         '!5 = !DILocalVariable(name: "p", scope: !7)',
-        '!6 = !DILocation(line: 2, column: 1, scope: !7)',
-        '!7 = !DISubprogram(name: "bar")'
+        "!6 = !DILocation(line: 2, column: 1, scope: !7)",
+        '!7 = !DISubprogram(name: "bar")',
     ]
     ll_file = tmp_path / "complex.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -93,15 +94,16 @@ def test_ir_manager_complex_refs(tmp_path):
     assert ("dbg_declare", 1) in manager.ir_refs["5"]
     assert ("dbg", 1) in manager.ir_refs["6"]
 
+
 def test_ir_manager_save_file(tmp_path):
     ll_content = [
         '; ModuleID = "test.ll"',
-        'define void @foo() {',
-        '  ret void',
-        '}',
+        "define void @foo() {",
+        "  ret void",
+        "}",
         '!1 = !{!"first"}',
         '!2 = !{!"second"}',
-        '!llvm.module.flags = !{!1}'
+        "!llvm.module.flags = !{!1}",
     ]
     ll_file = tmp_path / "test.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -116,23 +118,22 @@ def test_ir_manager_save_file(tmp_path):
     saved_content = save_file.read_text().splitlines()
     # IR lines should be preserved
     assert '; ModuleID = "test.ll"' in saved_content
-    assert 'define void @foo() {' in saved_content
+    assert "define void @foo() {" in saved_content
     # Metadata should be preserved and sorted
     assert '!1 = !{!"first"}' in saved_content
     assert '!2 = !{!"second"}' in saved_content
-    assert '!llvm.module.flags = !{!1}' in saved_content
+    assert "!llvm.module.flags = !{!1}" in saved_content
 
     # Check sorting: !llvm (named), then !1, !2 (numeric)
-    metadata_lines = [line for line in saved_content if line.startswith('!')]
-    assert metadata_lines[0].startswith('!llvm')
-    assert metadata_lines[1].startswith('!1')
-    assert metadata_lines[2].startswith('!2')
+    metadata_lines = [line for line in saved_content if line.startswith("!")]
+    assert metadata_lines[0].startswith("!llvm")
+    assert metadata_lines[1].startswith("!1")
+    assert metadata_lines[2].startswith("!2")
+
 
 def test_ir_manager_save_dangling(tmp_path):
     # !1 references !2, but !2 is not defined
-    ll_content = [
-        '!1 = !{!2}'
-    ]
+    ll_content = ["!1 = !{!2}"]
     ll_file = tmp_path / "dangling.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
 
@@ -148,12 +149,13 @@ def test_ir_manager_save_dangling(tmp_path):
     with pytest.raises(DanglingReferenceError):
         manager.save_file(str(save_file))
 
+
 def test_ir_manager_metadata_ordering(tmp_path):
     ll_content = [
         '!1 = !{!"numeric"}',
         '!foo = !{!"named"}',
         '!2 = !{!"numeric2"}',
-        '!bar = !{!"named2"}'
+        '!bar = !{!"named2"}',
     ]
     ll_file = tmp_path / "ordering.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -165,22 +167,23 @@ def test_ir_manager_metadata_ordering(tmp_path):
     manager.save_file(str(save_file))
 
     saved_content = save_file.read_text().splitlines()
-    metadata_lines = [line for line in saved_content if line.startswith('!')]
+    metadata_lines = [line for line in saved_content if line.startswith("!")]
 
     # Expectation: string IDs (!bar, !foo) come before numeric IDs (!1, !2)
     # And within each group, they are sorted (bar < foo, 1 < 2)
     assert len(metadata_lines) == 4
-    assert metadata_lines[0].startswith('!bar')
-    assert metadata_lines[1].startswith('!foo')
-    assert metadata_lines[2].startswith('!1')
-    assert metadata_lines[3].startswith('!2')
+    assert metadata_lines[0].startswith("!bar")
+    assert metadata_lines[1].startswith("!foo")
+    assert metadata_lines[2].startswith("!1")
+    assert metadata_lines[3].startswith("!2")
+
 
 def test_ir_manager_numeric_sorting(tmp_path):
     ll_content = [
         '!19 = !{!"nineteen"}',
         '!2 = !{!"two"}',
         '!20 = !{!"twenty"}',
-        '!200 = !{!"twohundred"}'
+        '!200 = !{!"twohundred"}',
     ]
     ll_file = tmp_path / "sorting.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -192,9 +195,29 @@ def test_ir_manager_numeric_sorting(tmp_path):
     manager.save_file(str(save_file))
 
     saved_content = save_file.read_text().splitlines()
-    metadata_lines = [line for line in saved_content if line.startswith('!')]
+    metadata_lines = [line for line in saved_content if line.startswith("!")]
 
-    ids = [line.split(' = ')[0] for line in metadata_lines]
-    expected_ids = ['!2', '!19', '!20', '!200']
+    ids = [line.split(" = ")[0] for line in metadata_lines]
+    expected_ids = ["!2", "!19", "!20", "!200"]
     assert ids == expected_ids
 
+
+def test_ir_manager_falls_back_to_line_parse_for_invalid_chunk(tmp_path, capsys):
+    ll_content = [
+        '; ModuleID = "test.ll"',
+        "!1 = !{!2}",
+        "!2 = !{",
+        "!2 = !{}",
+    ]
+    ll_file = tmp_path / "chunk_fallback.ll"
+    ll_file.write_text("\n".join(ll_content) + "\n")
+
+    manager = IRManager()
+    manager.parse_file(str(ll_file))
+
+    assert manager.metadata_count == 2
+    assert "1" in manager.node_map
+    assert "2" in manager.node_map
+
+    captured = capsys.readouterr()
+    assert "Warning: Failed to parse line: !2 = !{" in captured.out

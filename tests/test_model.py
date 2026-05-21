@@ -14,20 +14,24 @@ def test_node_slots_enforcement():
     with pytest.raises(AttributeError):
         node.arbitrary_attr = "fail"
 
+
 def test_specialized_node_slots_enforcement():
     node = MDSpecializedNode("DILocation", {})
     with pytest.raises(AttributeError):
         node.arbitrary_attr = "fail"
+
 
 def test_generic_tuple_slots_enforcement():
     node = MDGenericTuple([])
     with pytest.raises(AttributeError):
         node.arbitrary_attr = "fail"
 
+
 def test_unresolved_proxy_raises_error():
     node = MDNode("0")
     with pytest.raises(UnresolvedProxyError):
         node.children()
+
 
 def test_generic_tuple_children():
     node2 = MDNode("2")
@@ -39,6 +43,7 @@ def test_generic_tuple_children():
     children = node1.children()
     assert len(children) == 1
     assert children[0] is node2
+
 
 def test_specialized_node_children():
     node2 = MDNode("2")
@@ -53,9 +58,10 @@ def test_specialized_node_children():
     assert len(children) == 1
     assert children[0] is node2
 
+
 def test_specialized_node_eager_parsing():
     node_map = {}
-    line = '!1 = !DICompileUnit(language: DW_LANG_C99, file: !2)'
+    line = "!1 = !DICompileUnit(language: DW_LANG_C99, file: !2)"
     node = parse_metadata(line, node_map)
 
     target = node._target
@@ -66,9 +72,10 @@ def test_specialized_node_eager_parsing():
 
     # Verify parsing occurred eagerly
     assert target._parsed_properties is not None
-    assert props['language'] == 'DW_LANG_C99'
-    assert props['file'] is node_map['2']
-    assert node_map['2'].ref_count == 1
+    assert props["language"] == "DW_LANG_C99"
+    assert props["file"] is node_map["2"]
+    assert node_map["2"].ref_count == 1
+
 
 def test_node_distinct_qualifier():
     node_map = {}
@@ -76,14 +83,15 @@ def test_node_distinct_qualifier():
     # Test distinct
     line_distinct = '!1 = distinct !{!"distinct_node"}'
     node_distinct = parse_metadata(line_distinct, node_map)
-    assert node_distinct.id == '1'
+    assert node_distinct.id == "1"
     assert node_distinct.is_distinct is True
 
     # Test not distinct
     line_normal = '!2 = !{!"normal_node"}'
     node_normal = parse_metadata(line_normal, node_map)
-    assert node_normal.id == '2'
+    assert node_normal.id == "2"
     assert node_normal.is_distinct is False
+
 
 def test_node_raw_text_preservation():
     node_map = {}
@@ -92,14 +100,15 @@ def test_node_raw_text_preservation():
     node = parse_metadata(line, node_map)
     assert node.raw_text == line
 
-    line_distinct = '!2 = distinct !DICompileUnit(language: 12)'
+    line_distinct = "!2 = distinct !DICompileUnit(language: 12)"
     node_distinct = parse_metadata(line_distinct, node_map)
     assert node_distinct.raw_text == line_distinct
+
 
 def test_specialized_node_property_parsing():
     node_map = {}
 
-    line = '!1 = !DICompileUnit(language: 12, file: !2)'
+    line = "!1 = !DICompileUnit(language: 12, file: !2)"
     node = parse_metadata(line, node_map)
 
     target = node._target
@@ -116,7 +125,7 @@ def test_specialized_node_property_parsing():
     assert target2.properties == {"name": "int"}
 
     # Test empty payload
-    line3 = '!3 = !DIEof()'
+    line3 = "!3 = !DIEof()"
     node3 = parse_metadata(line3, node_map)
     target3 = node3._target
     assert isinstance(target3, MDSpecializedNode)

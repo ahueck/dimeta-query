@@ -18,7 +18,7 @@ import os
 import re
 import tempfile
 from collections import deque
-from typing import TYPE_CHECKING, Any, Deque, Dict, List, Optional, cast
+from typing import Any, Callable, Deque, Dict, List, Optional
 
 from textual import events
 from textual.app import App, ComposeResult
@@ -35,15 +35,16 @@ from ._highlight import highlight_llvm_to_content, load_llvm_language_and_query
 from .history import HistoryManager
 from .ir import IRManager
 
-if TYPE_CHECKING:
-    from textual.document._document import Document
-
 # Commands that mutate IRManager state and therefore require a source-view refresh.
 _MUTATING_COMMANDS = frozenset({"drop", "sweep", "undo", "redo"})
 
 # Regex for metadata (!1), variable (%var), or global (@global) references.
 # Supports quoted identifiers as well.
 _LLVM_REF_RE = re.compile(r"([!%@](?:\"[^\"]*\"|[a-zA-Z0-9._-]+))")
+
+SOURCE_VIEW_BACKEND = "windowed-textarea"
+WINDOWED_SOURCE_VIEW_LINES = 5000
+WINDOWED_SOURCE_VIEW_MARGIN = 500
 
 
 class LlvmDiffView(DiffView):
@@ -109,6 +110,241 @@ class DraggableSplitter(Widget):
         max_height = max(min_height, self.app.size.height - 11)
         new_height = event.screen_y - 1
         target_pane.styles.height = max(min_height, min(new_height, max_height))
+
+
+class SourceTextArea(TextArea):
+    """TextArea with a lightweight scroll callback hook for source panes."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.on_source_scroll: Optional[Callable[[], None]] = None
+        self._source_scroll_callback_pending = False
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        super().watch_scroll_y(old_value, new_value)
+        if self.on_source_scroll is None or self._source_scroll_callback_pending:
+            return
+
+        self._source_scroll_callback_pending = True
+
+        def _run_scroll_callback() -> None:
+            self._source_scroll_callback_pending = False
+            if self.on_source_scroll is not None:
+                self.on_source_scroll()
+
+        # Defer to the message loop to avoid mutating scroll state while
+        # Textual's animator is iterating active animations.
+        self.call_later(_run_scroll_callback)
+
+
+class FullTextAreaSourceView:
+    def __init__(self, text_area: TextArea) -> None:
+        self.text_area = text_area
+
+    def set_content(self, source_text: str, source_lines: List[str]) -> None:
+        self.text_area.load_text(source_text)
+
+    def get_target_document_location(self, event: Click) -> tuple[int, int]:
+        row, col = self.text_area.get_target_document_location(event)
+        return int(row), int(col)
+
+    def get_cursor_location(self) -> tuple[int, int]:
+        row, col = self.text_area.cursor_location
+        return int(row), int(col)
+
+    def get_scroll_offset(self) -> tuple[float, float]:
+        offset = self.text_area.scroll_offset
+        return offset.x, offset.y
+
+    def restore_view(
+        self, cursor: tuple[int, int], scroll: tuple[float, float]
+    ) -> None:
+        line_count = self.text_area.document.line_count
+        if line_count > 0:
+            row = min(cursor[0], line_count - 1)
+            line_text = self.text_area.document.get_line(row)
+            col = min(cursor[1], len(line_text))
+            try:
+                self.text_area.move_cursor((row, col))
+            except Exception:
+                pass
+        try:
+            self.text_area.scroll_to(x=scroll[0], y=scroll[1], animate=False)
+        except Exception:
+            pass
+
+    def select_text(self, row: int, col: int, length: int) -> None:
+        if self.text_area.document.line_count == 0:
+            return
+        row = max(0, min(row, self.text_area.document.line_count - 1))
+        line_text = self.text_area.document.get_line(row)
+        start_col = max(0, min(col, len(line_text)))
+        end_col = max(start_col, min(start_col + max(0, length), len(line_text)))
+        self.text_area.move_cursor((row, start_col))
+        self.text_area.move_cursor((row, end_col), select=True, center=True)
+
+
+class WindowedTextAreaSourceView:
+    def __init__(
+        self, text_area: TextArea, window_lines: int, margin_lines: int
+    ) -> None:
+        self.text_area = text_area
+        self.window_lines = max(100, window_lines)
+        self.margin_lines = max(1, margin_lines)
+        self._lines: List[str] = []
+        self._window_start = 0
+        self._window_end = 0
+        self._suppress_scroll_callback = False
+        if isinstance(self.text_area, SourceTextArea):
+            self.text_area.on_source_scroll = self.maybe_shift_window_for_scroll
+
+    def _clamp_row(self, row: int) -> int:
+        if not self._lines:
+            return 0
+        return max(0, min(row, len(self._lines) - 1))
+
+    def _load_window_around(self, row: int) -> None:
+        if not self._lines:
+            self.text_area.load_text("")
+            self._window_start = 0
+            self._window_end = 0
+            return
+
+        row = self._clamp_row(row)
+        half = self.window_lines // 2
+        start = max(0, row - half)
+        end = min(len(self._lines), start + self.window_lines)
+        start = max(0, end - self.window_lines)
+
+        self._load_window_start(start)
+
+    def _load_window_start(
+        self, start: int, preserve_global_scroll_y: Optional[int] = None
+    ) -> None:
+        if not self._lines:
+            self._suppress_scroll_callback = True
+            try:
+                self.text_area.load_text("")
+                self.text_area.line_number_start = 1
+            finally:
+                self._suppress_scroll_callback = False
+            self._window_start = 0
+            self._window_end = 0
+            return
+
+        start = max(0, min(start, max(0, len(self._lines) - self.window_lines)))
+        end = min(len(self._lines), start + self.window_lines)
+        start = max(0, end - self.window_lines)
+
+        self._window_start = start
+        self._window_end = end
+        self._suppress_scroll_callback = True
+        try:
+            self.text_area.load_text("\n".join(self._lines[start:end]))
+            self.text_area.line_number_start = self._window_start + 1
+            if preserve_global_scroll_y is not None:
+                local_y = max(0.0, float(preserve_global_scroll_y - self._window_start))
+                local_y = min(local_y, float(self.text_area.max_scroll_y))
+                self.text_area.scroll_to(y=local_y, animate=False)
+        finally:
+            self._suppress_scroll_callback = False
+
+    def _ensure_row_loaded(self, row: int) -> None:
+        if not self._lines:
+            return
+        row = self._clamp_row(row)
+        if self._window_start <= row < self._window_end:
+            return
+        self._load_window_around(row)
+
+    def _global_to_local(self, row: int, col: int) -> tuple[int, int]:
+        return row - self._window_start, col
+
+    def _local_to_global(self, row: int, col: int) -> tuple[int, int]:
+        return row + self._window_start, col
+
+    def set_content(self, source_text: str, source_lines: List[str]) -> None:
+        self._lines = list(source_lines)
+        self._load_window_around(0)
+
+    def maybe_shift_window_for_scroll(self) -> None:
+        if self._suppress_scroll_callback or not self._lines:
+            return
+        if len(self._lines) <= self.window_lines:
+            return
+
+        local_y = int(self.text_area.scroll_y)
+        max_y = int(self.text_area.max_scroll_y)
+        global_y = self._window_start + local_y
+        shift = max(1, self.window_lines // 2)
+
+        near_bottom = local_y >= max(0, max_y - self.margin_lines)
+        near_top = local_y <= self.margin_lines
+
+        if near_bottom and self._window_end < len(self._lines):
+            new_start = min(
+                len(self._lines) - self.window_lines, self._window_start + shift
+            )
+            if new_start != self._window_start:
+                self._load_window_start(new_start, preserve_global_scroll_y=global_y)
+        elif near_top and self._window_start > 0:
+            new_start = max(0, self._window_start - shift)
+            if new_start != self._window_start:
+                self._load_window_start(new_start, preserve_global_scroll_y=global_y)
+
+    def get_target_document_location(self, event: Click) -> tuple[int, int]:
+        local_row, col = self.text_area.get_target_document_location(event)
+        return self._local_to_global(local_row, col)
+
+    def get_cursor_location(self) -> tuple[int, int]:
+        local = self.text_area.cursor_location
+        return self._local_to_global(local[0], local[1])
+
+    def get_scroll_offset(self) -> tuple[float, float]:
+        offset = self.text_area.scroll_offset
+        return offset.x, self._window_start + offset.y
+
+    def restore_view(
+        self, cursor: tuple[int, int], scroll: tuple[float, float]
+    ) -> None:
+        row = self._clamp_row(cursor[0])
+        self._ensure_row_loaded(row)
+        local_row, local_col = self._global_to_local(row, cursor[1])
+        local_row = max(
+            0, min(local_row, max(0, self.text_area.document.line_count - 1))
+        )
+        line_text = self.text_area.document.get_line(local_row)
+        local_col = max(0, min(local_col, len(line_text)))
+        try:
+            self.text_area.move_cursor((local_row, local_col))
+        except Exception:
+            pass
+        try:
+            desired_y = max(
+                0.0,
+                min(
+                    scroll[1] - self._window_start,
+                    float(self.text_area.document.line_count),
+                ),
+            )
+            self.text_area.scroll_to(x=scroll[0], y=desired_y, animate=False)
+        except Exception:
+            pass
+
+    def select_text(self, row: int, col: int, length: int) -> None:
+        if not self._lines:
+            return
+        row = self._clamp_row(row)
+        self._ensure_row_loaded(row)
+        local_row, local_col = self._global_to_local(row, col)
+        local_row = max(
+            0, min(local_row, max(0, self.text_area.document.line_count - 1))
+        )
+        line_text = self.text_area.document.get_line(local_row)
+        start_col = max(0, min(local_col, len(line_text)))
+        end_col = max(start_col, min(start_col + max(0, length), len(line_text)))
+        self.text_area.move_cursor((local_row, start_col))
+        self.text_area.move_cursor((local_row, end_col), select=True, center=True)
 
 
 class DimetaApp(App[None]):
@@ -184,7 +420,11 @@ class DimetaApp(App[None]):
 
         # TUI-only source search state.
         self._source_search_query: Optional[str] = None
-        self._source_search_last_idx: Optional[int] = None
+        self._source_search_last_loc: Optional[tuple[int, int]] = None
+
+        self._source_text = self._render_source_text()
+        self._source_lines = self._source_text.splitlines()
+        self._source_view: FullTextAreaSourceView | WindowedTextAreaSourceView
 
     # ------------------------------------------------------------------
     # Compose / layout
@@ -192,12 +432,22 @@ class DimetaApp(App[None]):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
 
-        source_text = self._render_source_text()
-        yield self._make_llvm_textarea(
-            source_text,
+        source_ta = self._make_llvm_textarea(
+            self._source_text if SOURCE_VIEW_BACKEND == "full-textarea" else "",
             id="source-view",
             show_line_numbers=True,
+            source_hook=True,
         )
+        if SOURCE_VIEW_BACKEND == "windowed-textarea":
+            self._source_view = WindowedTextAreaSourceView(
+                source_ta,
+                window_lines=WINDOWED_SOURCE_VIEW_LINES,
+                margin_lines=WINDOWED_SOURCE_VIEW_MARGIN,
+            )
+            self._source_view.set_content(self._source_text, self._source_lines)
+        else:
+            self._source_view = FullTextAreaSourceView(source_ta)
+        yield source_ta
 
         yield DraggableSplitter(target_id="source-view")
 
@@ -207,8 +457,7 @@ class DimetaApp(App[None]):
             can_focus_children=True,
         ):
             yield self._make_llvm_textarea(
-                "Welcome to dimeta-query TUI. "
-                "Press F1 for help, Ctrl+Q to quit.",
+                "Welcome to dimeta-query TUI. Press F1 for help, Ctrl+Q to quit.",
                 id="results-view",
                 show_line_numbers=False,
                 show_cursor=True,
@@ -232,9 +481,11 @@ class DimetaApp(App[None]):
         can_focus: bool = True,
         highlight_cursor_line: bool = True,
         language: Optional[str] = "llvm",
+        source_hook: bool = False,
     ) -> TextArea:
         """Build a read-only TextArea with optional highlighting attached."""
-        text_area = TextArea(
+        text_area_cls = SourceTextArea if source_hook else TextArea
+        text_area = text_area_cls(
             text,
             read_only=True,
             show_line_numbers=show_line_numbers,
@@ -266,6 +517,8 @@ class DimetaApp(App[None]):
 
     def on_mount(self) -> None:
         self._refresh_subtitle()
+        if SOURCE_VIEW_BACKEND == "full-textarea":
+            self._source_view.set_content(self._source_text, self._source_lines)
         try:
             self.query_one("#command-input", Input).focus()
         except Exception:
@@ -282,9 +535,9 @@ class DimetaApp(App[None]):
         if event.button != 1 or is_source:
             return
 
-        row, col = ta.get_target_document_location(event)
+        row, col = self._source_view.get_target_document_location(event)
         try:
-            line = ta.document.get_line(row)
+            line = self._source_lines[row]
         except Exception:
             return
 
@@ -303,14 +556,17 @@ class DimetaApp(App[None]):
 
     def _jump_to_definition(self, ta: TextArea, ref: str, row: int) -> bool:
         """Find and jump to the definition of ref (!N, %var, or @global)."""
-        doc = cast("Document", ta.document)
+        lines = self._source_lines
+        if not lines:
+            return False
+
         # 1. Local search for % (arguments or assignments)
         if ref.startswith("%"):
             s = next(
                 (
                     r
                     for r in range(row, -1, -1)
-                    if doc.get_line(r).strip().startswith("define ")
+                    if lines[r].strip().startswith("define ")
                 ),
                 -1,
             )
@@ -318,62 +574,85 @@ class DimetaApp(App[None]):
                 e = next(
                     (
                         r
-                        for r in range(row, doc.line_count)
-                        if doc.get_line(r).strip().startswith("}")
+                        for r in range(row, len(lines))
+                        if lines[r].strip().startswith("}")
                     ),
-                    doc.line_count - 1,
+                    len(lines) - 1,
                 )
-                line = doc.get_line(s)
+                line = lines[s]
                 if ref in line:
-                    loc = (s, line.find(ref))
-                else:
-                    def_pat = re.compile(rf"^\s*{re.escape(ref)}\s*=")
-                    found_loc = next(
-                        (
-                            (r, doc.get_line(r).find(ref))
-                            for r in range(s + 1, e + 1)
-                            if def_pat.search(doc.get_line(r))
-                        ),
-                        None,
-                    )
-                    if found_loc:
-                        loc = found_loc
-                    else:
-                        loc = None
-                if loc:
-                    ta.move_cursor(loc)
-                    ta.move_cursor(
-                        (loc[0], loc[1] + len(ref)), select=True, center=True
-                    )
+                    col = line.find(ref)
+                    self._source_view.select_text(s, col, len(ref))
                     return True
 
+                def_pat = re.compile(rf"^\s*{re.escape(ref)}\s*=")
+                for r in range(s + 1, e + 1):
+                    if def_pat.search(lines[r]):
+                        col = lines[r].find(ref)
+                        if col != -1:
+                            self._source_view.select_text(r, col, len(ref))
+                            return True
+
         # 2. Global search fallback for %, or primary for !, @
-        # Tiered priority: define -> assignment -> declare
         patterns = [
-            rf"(?m)^define\s+.*{re.escape(ref)}\s*\(",
-            rf"(?m)^{re.escape(ref)}\s*=",
-            rf"(?m)^declare\s+.*{re.escape(ref)}\s*\(",
+            re.compile(rf"^define\s+.*{re.escape(ref)}\s*\("),
+            re.compile(rf"^{re.escape(ref)}\s*="),
+            re.compile(rf"^declare\s+.*{re.escape(ref)}\s*\("),
         ]
-        content = ta.text
         for pat in patterns:
-            m = re.search(pat, content)
-            if m:
-                loc = doc.get_location_from_index(m.start())
-                line_txt = doc.get_line(loc[0])
-                col = line_txt.find(ref)
-                if col != -1:
-                    loc = (loc[0], col)
-                ta.move_cursor(loc)
-                ta.move_cursor(
-                    (loc[0], loc[1] + len(ref)), select=True, center=True
-                )
-                return True
+            for r, line in enumerate(lines):
+                if pat.search(line):
+                    col = line.find(ref)
+                    if col == -1:
+                        col = 0
+                    self._source_view.select_text(r, col, len(ref))
+                    return True
         return False
+
+    @staticmethod
+    def _find_in_lines(
+        lines: List[str],
+        query: str,
+        *,
+        start_row: int,
+        start_col: int,
+        forward: bool,
+    ) -> Optional[tuple[int, int]]:
+        if not lines or not query:
+            return None
+
+        row_count = len(lines)
+        start_row = max(0, min(start_row, row_count - 1))
+
+        if forward:
+            for r in range(start_row, row_count):
+                col = start_col if r == start_row else 0
+                idx = lines[r].find(query, max(0, col))
+                if idx != -1:
+                    return r, idx
+            for r in range(0, start_row):
+                idx = lines[r].find(query)
+                if idx != -1:
+                    return r, idx
+            return None
+
+        for r in range(start_row, -1, -1):
+            if r == start_row:
+                upto = len(lines[r]) if start_col >= len(lines[r]) else start_col + 1
+                idx = lines[r].rfind(query, 0, max(0, upto))
+            else:
+                idx = lines[r].rfind(query)
+            if idx != -1:
+                return r, idx
+        for r in range(row_count - 1, start_row, -1):
+            idx = lines[r].rfind(query)
+            if idx != -1:
+                return r, idx
+        return None
 
     def _refresh_subtitle(self) -> None:
         self.sub_title = (
-            f"{os.path.basename(self.opened_file)} — "
-            f"{len(self.manager.node_map)} nodes"
+            f"{os.path.basename(self.opened_file)} — {len(self.manager.node_map)} nodes"
         )
 
     def _render_source_text(self) -> str:
@@ -387,34 +666,19 @@ class DimetaApp(App[None]):
     async def _refresh_source_view(self) -> None:
         """Reload source pane from manager state, preserving cursor/scroll."""
         self._source_search_query = None
-        self._source_search_last_idx = None
+        self._source_search_last_loc = None
         try:
-            ta = self.query_one("#source-view", TextArea)
+            self.query_one("#source-view", TextArea)
         except Exception:
             return
 
-        prev_cursor = ta.cursor_location
-        prev_scroll = ta.scroll_offset
+        prev_cursor = self._source_view.get_cursor_location()
+        prev_scroll = self._source_view.get_scroll_offset()
 
-        new_text = self._render_source_text()
-        ta.load_text(new_text)
-
-        # Clamp cursor to new document bounds.
-        line_count = ta.document.line_count
-        if line_count > 0:
-            row = min(prev_cursor[0], line_count - 1)
-            line_text = ta.document.get_line(row)
-            col = min(prev_cursor[1], len(line_text))
-            try:
-                ta.move_cursor((row, col))
-            except Exception:
-                pass
-
-        # Restore scroll; Textual clamps if it exceeds new content height.
-        try:
-            ta.scroll_to(x=prev_scroll.x, y=prev_scroll.y, animate=False)
-        except Exception:
-            pass
+        self._source_text = self._render_source_text()
+        self._source_lines = self._source_text.splitlines()
+        self._source_view.set_content(self._source_text, self._source_lines)
+        self._source_view.restore_view(prev_cursor, prev_scroll)
 
     # ------------------------------------------------------------------
     # Bindings & Actions
@@ -550,48 +814,40 @@ class DimetaApp(App[None]):
         except Exception:
             return
 
-        text = ta.text
-        if not text:
+        lines = self._source_lines
+        if not lines:
             return
 
-        # Use TextArea/Document APIs to determine search start.
-        doc = cast("Document", ta.document)
         if (
             query == self._source_search_query
-            and self._source_search_last_idx is not None
+            and self._source_search_last_loc is not None
         ):
-            # Repeat search: move past current match.
-            start_offset = self._source_search_last_idx + (1 if forward else -1)
+            start_row, start_col = self._source_search_last_loc
+            start_col = start_col + 1 if forward else start_col - 1
         else:
-            # New search: start from cursor.
-            start_offset = doc.get_index_from_location(ta.cursor_location)
+            start_row, start_col = self._source_view.get_cursor_location()
 
-        if forward:
-            idx = text.find(query, start_offset)
-            if idx == -1:
-                idx = text.find(query, 0)  # Wrap
-        else:
-            idx = text.rfind(query, 0, max(0, start_offset))
-            if idx == -1:
-                idx = text.rfind(query)  # Wrap
+        match = self._find_in_lines(
+            lines,
+            query,
+            start_row=start_row,
+            start_col=start_col,
+            forward=forward,
+        )
 
-        if idx == -1:
+        if match is None:
             await self._show_text(f'No match for "{query}".', language=None)
             self._source_search_query = None
-            self._source_search_last_idx = None
+            self._source_search_last_loc = None
             return
 
+        row, col = match
         self._source_search_query = query
-        self._source_search_last_idx = idx
-
-        target_loc = doc.get_location_from_index(idx)
-        end_loc = doc.get_location_from_index(idx + len(query))
-
-        ta.move_cursor(target_loc)
-        ta.move_cursor(end_loc, select=True, center=True)
+        self._source_search_last_loc = match
+        self._source_view.select_text(row, col, len(query))
 
         await self._show_text(
-            f'Found "{query}" at line {target_loc[0] + 1}, column {target_loc[1]}.',
+            f'Found "{query}" at line {row + 1}, column {col}.',
             language=None,
         )
         # Shift focus to source for n/N navigation.
@@ -761,4 +1017,3 @@ def run_tui(
     """Launch the Textual TUI for the given pre-loaded IR state."""
     app = DimetaApp(manager, history, sandbox_globals, opened_file)
     app.run()
-

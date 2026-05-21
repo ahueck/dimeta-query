@@ -5,7 +5,9 @@ from .model import MDNode, UnresolvedProxyError
 
 class DanglingReferenceError(Exception):
     """Raised when the graph contains references to dropped nodes."""
+
     pass
+
 
 class Unparser:
     def validate(self, node_map: Dict[str, MDNode]) -> None:
