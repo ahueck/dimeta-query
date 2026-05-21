@@ -589,11 +589,12 @@ def dispatch_command(
         _handle_history_command(history)
     elif cmd == "tui":
         try:
-            from .tui import run_tui
+            from . import tui as tui_module
+
+            tui_module.run_tui(manager, history, sandbox_globals, opened_file)
         except ImportError as e:
             print(f"TUI dependencies not installed: {e}")
             return True
-        run_tui(manager, history, sandbox_globals, opened_file)
     else:
         return False
     return True
@@ -661,7 +662,9 @@ def main() -> None:
 
     if _should_use_tui(args):
         try:
-            from .tui import run_tui
+            from . import tui as tui_module
+
+            tui_module.run_tui(manager, history, sandbox_globals, args.file)
         except ImportError as e:
             print(
                 f"TUI dependencies unavailable ({e}); falling back to REPL. "
@@ -669,7 +672,6 @@ def main() -> None:
             )
             run_repl(manager, history, sandbox_globals, args.file)
             return
-        run_tui(manager, history, sandbox_globals, args.file)
         return
 
     # REPL fallback path
