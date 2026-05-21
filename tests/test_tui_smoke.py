@@ -16,6 +16,7 @@ from dimeta_query.cli import setup_sandbox_globals  # noqa: E402
 from dimeta_query.history import HistoryManager  # noqa: E402
 from dimeta_query.ir import IRManager  # noqa: E402
 from dimeta_query.tui import DimetaApp  # noqa: E402
+import dimeta_query.tui as tui_module  # noqa: E402
 
 SAMPLE_IR = (
     'define i32 @main() {\n'
@@ -515,6 +516,7 @@ async def test_tui_metadata_click_jump(tmp_path):
         # our mocked get_target_document_location will recognize.
         import unittest.mock as mock
         patch_path = "get_target_document_location"
+        patch_path = "get_target_document_location"
         with mock.patch.object(ta, patch_path, return_value=(0, col)):
             event = Click(
                 widget=ta, x=0, y=0, delta_x=0, delta_y=0, button=1,
@@ -526,6 +528,68 @@ async def test_tui_metadata_click_jump(tmp_path):
             # Should have jumped to line 2.
             # In our test IR, unparse adds a blank line between IR and metadata.
             assert ta.cursor_location == (2, 2)  # moved to end of !1
+            assert ta.selected_text == "!1"
+
+
+@pytest.mark.asyncio
+async def test_tui_windowed_backend_source_search(tmp_path, monkeypatch):
+    from textual.widgets import TextArea
+
+    monkeypatch.setattr(tui_module, "SOURCE_VIEW_BACKEND", "windowed-textarea")
+    monkeypatch.setattr(tui_module, "WINDOWED_SOURCE_VIEW_LINES", 8)
+
+    app, _ = _build_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view", TextArea)
+        assert "define i32 @main" in ta.text
+
+        await _submit(pilot, "/DIBasicType")
+        assert ta.selected_text == "DIBasicType"
+
+
+@pytest.mark.asyncio
+async def test_tui_windowed_backend_metadata_click_jump(tmp_path, monkeypatch):
+    from textual.events import Click
+    from textual.widgets import TextArea
+
+    monkeypatch.setattr(tui_module, "SOURCE_VIEW_BACKEND", "windowed-textarea")
+    monkeypatch.setattr(tui_module, "WINDOWED_SOURCE_VIEW_LINES", 8)
+
+    test_ir = "define void @f() !dbg !1\n!1 = !DIBasicType(name: \"int\")\n"
+    ir_file = tmp_path / "jump_windowed.ll"
+    ir_file.write_text(test_ir)
+    manager = IRManager()
+    manager.parse_file(str(ir_file))
+    history = HistoryManager()
+    sandbox = setup_sandbox_globals()
+    app = DimetaApp(manager, history, sandbox, str(ir_file))
+
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view", TextArea)
+        line_0 = ta.document.get_line(0)
+        col = line_0.find("!1")
+        assert col != -1
+
+        import unittest.mock as mock
+        patch_path = "get_target_document_location"
+
+        with mock.patch.object(ta, patch_path, return_value=(0, col)):
+            event = Click(
+                widget=ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=1,
+                shift=False,
+                meta=False,
+                ctrl=False,
+            )
+            await app.on_click(event)
+            await pilot.pause()
+
             assert ta.selected_text == "!1"
             assert ta.selection.start == (2, 0)
             assert ta.has_focus
@@ -558,3 +622,40 @@ async def test_tui_metadata_click_jump(tmp_path):
             )
             await app.on_click(event)
             assert "No definition found for !99" in _results_text(app)
+
+
+@pytest.mark.asyncio
+async def test_tui_windowed_backend_scrolls_past_first_window(tmp_path, monkeypatch):
+    from textual.widgets import TextArea
+
+    monkeypatch.setattr(tui_module, "SOURCE_VIEW_BACKEND", "windowed-textarea")
+    monkeypatch.setattr(tui_module, "WINDOWED_SOURCE_VIEW_LINES", 100)
+    monkeypatch.setattr(tui_module, "WINDOWED_SOURCE_VIEW_MARGIN", 10)
+
+    many_lines_ir = "\n".join([f"%{i} = add i32 1, 2" for i in range(240)]) + "\n"
+    many_lines_ir += '!1 = !DIBasicType(name: "int")\n'
+
+    ll_file = tmp_path / "many_lines.ll"
+    ll_file.write_text(many_lines_ir)
+
+    manager = IRManager()
+    manager.parse_file(str(ll_file))
+    history = HistoryManager()
+    sandbox = setup_sandbox_globals()
+    app = DimetaApp(manager, history, sandbox, str(ll_file))
+
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view", TextArea)
+
+        source_view = app._source_view
+        assert hasattr(source_view, "_window_start")
+        assert source_view._window_start == 0
+        assert ta.line_number_start == 1
+
+        ta.scroll_end(animate=False)
+        await pilot.pause()
+
+        # Should load a later window instead of stopping at the first chunk.
+        assert source_view._window_start > 0
+        assert ta.line_number_start == source_view._window_start + 1
