@@ -36,6 +36,7 @@ def test_unparser_raises_dangling_reference_error():
     assert "dangling reference" in str(exc.value).lower()
     assert "missing node !3" in str(exc.value).lower()
 
+
 def test_unparser_flags_proxy_as_dangling_reference():
     # Case where node is in map but has no definition (raw_text)
     node_map = {}

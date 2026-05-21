@@ -66,11 +66,13 @@ def setup_sandbox_globals() -> Dict[str, Any]:
         "has_attr": has_attr,
         "has_property": has_property,
         "fuzzy": fuzzy,
-        "demangle": demangle
+        "demangle": demangle,
     }
 
+
 def print_help() -> None:
-    print("""
+    print(
+        """
 Available Commands:
   m [-v] [-n [level]] [-s] [-l] <query>
                    Evaluate a matcher query
@@ -101,7 +103,10 @@ Available Commands:
   history          Show available undo/redo entries
   help             Show this help message
   exit / quit      Exit the REPL
-""".strip() + "\n")
+""".strip()
+        + "\n"
+    )
+
 
 def parse_repl_line(line: str) -> tuple[str, dict[str, Any], str]:
     """Parses a REPL line into (command, flags, payload)."""
@@ -113,14 +118,14 @@ def parse_repl_line(line: str) -> tuple[str, dict[str, Any], str]:
     rest = parts[1] if len(parts) > 1 else ""
 
     flags = {
-        "verbose": False, 
-        "depth": -1, 
-        "force": False, 
+        "verbose": False,
+        "depth": -1,
+        "force": False,
         "summary": False,
         "flat": False,
         "all": False,
         "reduce": False,
-        "overwrite": False
+        "overwrite": False,
     }
     while rest:
         rest = rest.strip()
@@ -157,6 +162,7 @@ def parse_repl_line(line: str) -> tuple[str, dict[str, Any], str]:
         rest = sub_parts[1] if len(sub_parts) > 1 else ""
 
     return cmd, flags, rest.strip()
+
 
 def is_matcher_expression(payload: str) -> bool:
     """Heuristic to distinguish between a node ID and a matcher expression."""
@@ -306,8 +312,7 @@ def _handle_drop_command(
     try:
         drop_node(target, manager.node_map, force=flags["force"])
         print(
-            f"Success: Dropped !{target} (force={flags['force']}) "
-            "and executed cascade."
+            f"Success: Dropped !{target} (force={flags['force']}) and executed cascade."
         )
         if flags["force"]:
             try:
@@ -334,10 +339,7 @@ def _handle_sweep_command(manager: IRManager, flags: dict[str, Any]) -> None:
 
 
 def _handle_unparse_command(
-    manager: IRManager, 
-    flags: dict[str, Any], 
-    payload: str, 
-    opened_file: str
+    manager: IRManager, flags: dict[str, Any], payload: str, opened_file: str
 ) -> None:
     target = payload
     if flags["overwrite"]:
@@ -398,6 +400,7 @@ def _handle_diff_command(
                 os.remove(tmp_file)
             except OSError:
                 pass
+
 
 _SignatureItem = tuple[str, str, int, bool]
 _Signature = tuple[int, tuple[_SignatureItem, ...]]

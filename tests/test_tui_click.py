@@ -15,29 +15,30 @@ from dimeta_query.ir import IRManager
 from dimeta_query.tui import DimetaApp
 
 SAMPLE_IR = (
-    '%struct.type = type { i32 }\n'
-    '@global_var = global i32 0\n'
-    'declare void @external_func()\n'
-    '\n'
-    'define void @func(i32 %arg) {\n'
-    '  %local = add i32 %arg, 1\n'
-    '  call void @external_func()\n'
-    '  %1 = getelementptr %struct.type, ptr null\n'
+    "%struct.type = type { i32 }\n"
+    "@global_var = global i32 0\n"
+    "declare void @external_func()\n"
+    "\n"
+    "define void @func(i32 %arg) {\n"
+    "  %local = add i32 %arg, 1\n"
+    "  call void @external_func()\n"
+    "  %1 = getelementptr %struct.type, ptr null\n"
     '  call void @"quoted identifier"()\n'
-    '  ret void\n'
-    '}\n'
-    '\n'
-    'define void @other() {\n'
-    '  call void @func(i32 0)\n'
-    '  ret void\n'
-    '}\n'
-    '\n'
+    "  ret void\n"
+    "}\n"
+    "\n"
+    "define void @other() {\n"
+    "  call void @func(i32 0)\n"
+    "  ret void\n"
+    "}\n"
+    "\n"
     'define void @"quoted identifier"() {\n'
-    '  ret void\n'
-    '}\n'
-    '\n'
-    '!0 = !{i32 1}\n'
+    "  ret void\n"
+    "}\n"
+    "\n"
+    "!0 = !{i32 1}\n"
 )
+
 
 def _build_app(tmp_path) -> DimetaApp:
     ll_file = tmp_path / "test.ll"
@@ -48,14 +49,24 @@ def _build_app(tmp_path) -> DimetaApp:
     sandbox = setup_sandbox_globals()
     return DimetaApp(manager, history, sandbox, str(ll_file))
 
+
 async def simulate_click(app, ta, row, col):
     from textual.events import Click
+
     with mock.patch.object(ta, "get_target_document_location", return_value=(row, col)):
         event = Click(
-            widget=ta, x=0, y=0, delta_x=0, delta_y=0, button=1,
-            shift=False, meta=False, ctrl=False
+            widget=ta,
+            x=0,
+            y=0,
+            delta_x=0,
+            delta_y=0,
+            button=1,
+            shift=False,
+            meta=False,
+            ctrl=False,
         )
         await app.on_click(event)
+
 
 @pytest.mark.asyncio
 async def test_jump_local_variable(tmp_path):
@@ -63,22 +74,24 @@ async def test_jump_local_variable(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Click %arg on line 5 (0-indexed)
         #   %local = add i32 %arg, 1
         line_5 = ta.document.get_line(5)
         col = line_5.find("%arg")
         await simulate_click(app, ta, 5, col)
-        
+
         # Should jump to line 4 (definition in define line)
         # define void @func(i32 %arg) {
         assert ta.cursor_location[0] == 4
         assert ta.selected_text == "%arg"
 
+
 @pytest.mark.asyncio
 async def test_jump_local_assignment(tmp_path):
     # This test is a placeholder for future use or can be removed if not needed.
     pass
+
 
 @pytest.mark.asyncio
 async def test_jump_global_type(tmp_path):
@@ -86,15 +99,16 @@ async def test_jump_global_type(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Click %struct.type on line 7
         line_7 = ta.document.get_line(7)
         col = line_7.find("%struct.type")
         await simulate_click(app, ta, 7, col)
-        
+
         # Should jump to line 0
         assert ta.cursor_location[0] == 0
         assert ta.selected_text == "%struct.type"
+
 
 @pytest.mark.asyncio
 async def test_jump_global_function(tmp_path):
@@ -102,15 +116,16 @@ async def test_jump_global_function(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Click @func on line 13
         line_13 = ta.document.get_line(13)
         col = line_13.find("@func")
         await simulate_click(app, ta, 13, col)
-        
+
         # Should jump to line 4 (define)
         assert ta.cursor_location[0] == 4
         assert ta.selected_text == "@func"
+
 
 @pytest.mark.asyncio
 async def test_jump_global_declare(tmp_path):
@@ -118,15 +133,16 @@ async def test_jump_global_declare(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Click @external_func on line 6
         line_6 = ta.document.get_line(6)
         col = line_6.find("@external_func")
         await simulate_click(app, ta, 6, col)
-        
+
         # Should jump to line 2 (declare)
         assert ta.cursor_location[0] == 2
         assert ta.selected_text == "@external_func"
+
 
 @pytest.mark.asyncio
 async def test_jump_metadata(tmp_path):
@@ -134,17 +150,18 @@ async def test_jump_metadata(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Metadata unparsing adds blank lines usually.
         # Let's find !0
         text = ta.text
         m_idx = text.find("!0")
         doc_loc = ta.document.get_location_from_index(m_idx)
-        
+
         # Click !0 (we'll just click it where it is defined since we have no uses)
         await simulate_click(app, ta, doc_loc[0], doc_loc[1])
-        
+
         assert ta.selected_text == "!0"
+
 
 @pytest.mark.asyncio
 async def test_jump_quoted_identifier(tmp_path):
@@ -152,12 +169,12 @@ async def test_jump_quoted_identifier(tmp_path):
     async with app.run_test() as pilot:
         await pilot.pause()
         ta = app.query_one("#source-view")
-        
+
         # Click @"quoted identifier" on line 8
         line_8 = ta.document.get_line(8)
-        col = line_8.find("@\"quoted identifier\"")
+        col = line_8.find('@"quoted identifier"')
         await simulate_click(app, ta, 8, col)
-        
+
         # Should jump to line 17 (define)
         assert ta.cursor_location[0] == 17
-        assert ta.selected_text == "@\"quoted identifier\""
+        assert ta.selected_text == '@"quoted identifier"'

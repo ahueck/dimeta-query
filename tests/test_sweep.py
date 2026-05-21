@@ -1,4 +1,3 @@
-
 from dimeta_query.ir import IRManager
 
 
@@ -6,11 +5,11 @@ def test_sweep_clean_direct_orphan(tmp_path):
     # !0 is referenced by IR
     # !1 is an orphan (not referenced, not child of any referenced node)
     ll_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
         '!0 = !{!"referenced"}',
-        '!1 = !{!"orphan"}'
+        '!1 = !{!"orphan"}',
     ]
     ll_file = tmp_path / "orphan.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -33,16 +32,17 @@ def test_sweep_clean_direct_orphan(tmp_path):
     assert "1" not in manager.node_map
     assert manager.metadata_count == 1
 
+
 def test_sweep_clean_transitive_retention(tmp_path):
     # IR -> !0 -> !1
     # !2 is an orphan
     ll_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
-        '!0 = !{!1}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
+        "!0 = !{!1}",
         '!1 = !{!"leaf"}',
-        '!2 = !{!"orphan"}'
+        '!2 = !{!"orphan"}',
     ]
     ll_file = tmp_path / "transitive.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -59,16 +59,17 @@ def test_sweep_clean_transitive_retention(tmp_path):
     assert "1" in manager.node_map
     assert "2" not in manager.node_map
 
+
 def test_sweep_clean_shared_descendant(tmp_path):
     # IR -> !0 -> !1
     # !2 -> !1 (but !2 is unreferenced)
     ll_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
-        '!0 = !{!1}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
+        "!0 = !{!1}",
         '!1 = !{!"shared"}',
-        '!2 = !{!1}'
+        "!2 = !{!1}",
     ]
     ll_file = tmp_path / "shared.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -84,16 +85,17 @@ def test_sweep_clean_shared_descendant(tmp_path):
     assert "1" in manager.node_map
     assert "2" not in manager.node_map
 
+
 def test_sweep_clean_named_metadata_policy(tmp_path):
     # Currently my implementation ignores named metadata as sweep candidates
     # because ir_refs only extracts numeric IDs.
     ll_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
         '!0 = !{!"root"}',
-        '!llvm.module.flags = !{!0}',
-        '!unreferenced_named = !{!"named_orphan"}'
+        "!llvm.module.flags = !{!0}",
+        '!unreferenced_named = !{!"named_orphan"}',
     ]
     ll_file = tmp_path / "named.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -106,13 +108,14 @@ def test_sweep_clean_named_metadata_policy(tmp_path):
     unreferenced = manager.find_unreferenced_metadata_ids()
     assert "unreferenced_named" not in unreferenced
 
+
 def test_sweep_clean_save_file(tmp_path):
     ll_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
         '!0 = !{!"keep"}',
-        '!1 = !{!"drop"}'
+        '!1 = !{!"drop"}',
     ]
     ll_file = tmp_path / "save.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -128,16 +131,17 @@ def test_sweep_clean_save_file(tmp_path):
     assert '!0 = !{!"keep"}' in out_text
     assert '!1 = !{!"drop"}' not in out_text
 
+
 def test_sweep_clean_named_root_retention(tmp_path):
     # !1 is referenced by !llvm.named, but not by IR
     # It should NOT be swept.
     ll_content = [
-        'define void @foo() {',
-        '  ret void',
-        '}',
+        "define void @foo() {",
+        "  ret void",
+        "}",
         '!1 = !{!"preserve me"}',
-        '!llvm.named = !{!1}',
-        '!2 = !{!"orphan"}'
+        "!llvm.named = !{!1}",
+        '!2 = !{!"orphan"}',
     ]
     ll_file = tmp_path / "named_retention.ll"
     ll_file.write_text("\n".join(ll_content) + "\n")
@@ -154,6 +158,7 @@ def test_sweep_clean_named_root_retention(tmp_path):
     manager.sweep_unreferenced_metadata()
     assert "1" in manager.node_map
     assert "2" not in manager.node_map
+
 
 def test_sweep_default_keeps_named(tmp_path):
     content = """
@@ -174,6 +179,7 @@ def test_sweep_default_keeps_named(tmp_path):
     assert "0" in manager.node_map
     assert "1" not in manager.node_map
 
+
 def test_sweep_all_discards_named(tmp_path):
     content = """
 !llvm.module.flags = !{!0}
@@ -192,6 +198,7 @@ def test_sweep_all_discards_named(tmp_path):
     assert "llvm.module.flags" not in manager.node_map
     assert "0" not in manager.node_map
 
+
 def test_sweep_all_keeps_named_if_in_ir(tmp_path):
     # This test depends on the regex actually matching named nodes in IR.
     # The user feedback said NOT to update regex, so let's see what happens.
@@ -199,6 +206,7 @@ def test_sweep_all_keeps_named_if_in_ir(tmp_path):
     # It only matches numeric IDs (\d+).
     # So !llvm.module.flags will NEVER be matched in IR with current regex.
     pass
+
 
 def test_sweep_all_reachable_from_ir(tmp_path):
     content = """

@@ -23,12 +23,15 @@ _COMMON_LLVM_TYPES = {
     "i8",
     "i16",
     "i32",
-    "i64"
+    "i64",
 }
+
 
 class MetadataParseError(Exception):
     """Raised when the input text fails to parse as valid LLVM metadata."""
+
     pass
+
 
 class MetadataTransformer(Transformer[Any, Any]):
     def __init__(
@@ -44,7 +47,7 @@ class MetadataTransformer(Transformer[Any, Any]):
         return self.node_map[node_id]
 
     def node_id(self, children: List[Any]) -> MDNode:
-        # Strips '!' if it was somehow included, but based on grammar 
+        # Strips '!' if it was somehow included, but based on grammar
         # "!" (INT | IDENTIFIER), the child is just the INT or IDENTIFIER.
         return self._get_or_create_node(str(children[0]))
 
@@ -61,11 +64,20 @@ class MetadataTransformer(Transformer[Any, Any]):
         return s
 
     # Streamlined literals via branch aliases
-    def null(self, _: List[Any]) -> None: return None
-    def true(self, _: List[Any]) -> bool: return True
-    def false(self, _: List[Any]) -> bool: return False
-    def operand_list(self, items: List[Any]) -> List[Any]: return list(items)
-    def property_list(self, items: List[Any]) -> Dict[str, Any]: return dict(items)
+    def null(self, _: List[Any]) -> None:
+        return None
+
+    def true(self, _: List[Any]) -> bool:
+        return True
+
+    def false(self, _: List[Any]) -> bool:
+        return False
+
+    def operand_list(self, items: List[Any]) -> List[Any]:
+        return list(items)
+
+    def property_list(self, items: List[Any]) -> Dict[str, Any]:
+        return dict(items)
 
     def property(self, children: List[Any]) -> tuple[str, Any]:
         key, value = children
@@ -136,6 +148,7 @@ class MetadataTransformer(Transformer[Any, Any]):
     def metadata_defs(self, children: List[Any]) -> List[MDNode]:
         return [cast(MDNode, child) for child in children]
 
+
 _GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
 _PARSER = Lark(
     _GRAMMAR,
@@ -145,6 +158,7 @@ _PARSER = Lark(
 )
 
 _TLS = threading.local()
+
 
 def _get_inline_parser() -> tuple[MetadataTransformer, Lark]:
     transformer = getattr(_TLS, "transformer", None)
@@ -161,6 +175,7 @@ def _get_inline_parser() -> tuple[MetadataTransformer, Lark]:
         _TLS.transformer = transformer
         _TLS.parser = parser
     return transformer, parser
+
 
 def parse_metadata(line: str, node_map: Optional[Dict[str, MDNode]] = None) -> MDNode:
     """
@@ -204,9 +219,10 @@ def parse_metadata_chunk(
             "Failed to parse metadata chunk: parsed node count mismatch"
         )
 
-    for node, line in zip(nodes, lines):
+    for node, line in zip(nodes, lines, strict=False):
         node.raw_text = line
     return nodes
+
 
 def validate_graph(node_map: Dict[str, MDNode]) -> List[str]:
     """

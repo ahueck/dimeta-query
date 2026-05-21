@@ -11,13 +11,14 @@ def test_setup_sandbox_globals():
     assert "fuzzy" in globals_dict
     assert "has_tag" in globals_dict
 
+
 def test_unparse_roundtrip(tmp_path):
     # Create a sorted test .ll file
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !3, '
-        'size: 64, align: 64)',
-        '!3 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)'
+        "!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !3, "
+        "size: 64, align: 64)",
+        '!3 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)',
     ]
 
     input_file = tmp_path / "input.ll"
@@ -42,11 +43,12 @@ def test_unparse_roundtrip(tmp_path):
     # Both should match perfectly because they are sorted
     assert output_content == input_content
 
+
 def test_cli_drop_node(tmp_path):
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, '
-        'size: 64, align: 64)'
+        "!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, "
+        "size: 64, align: 64)",
     ]
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -62,22 +64,23 @@ def test_cli_drop_node(tmp_path):
                     for args, kwargs in mock_print.call_args_list
                 )
 
+
 def test_unparse_roundtrip_mixed_ids_stable(tmp_path):
     # Create a test .ll file with multiple non-numeric IDs
     # They should be sorted alphabetically and COME BEFORE numeric IDs
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!llvm.dbg.cu = !{!1}',
-        '!llvm.ident = !{!1}',
-        '!llvm.module.flags = !{!1}'
+        "!llvm.dbg.cu = !{!1}",
+        "!llvm.ident = !{!1}",
+        "!llvm.module.flags = !{!1}",
     ]
 
     # Expected order: named metadata first, then numeric IDs
     expected_content = [
-        '!llvm.dbg.cu = !{!1}',
-        '!llvm.ident = !{!1}',
-        '!llvm.module.flags = !{!1}',
-        '!1 = !DIFile(filename: "test.c", directory: "/tmp")'
+        "!llvm.dbg.cu = !{!1}",
+        "!llvm.ident = !{!1}",
+        "!llvm.module.flags = !{!1}",
+        '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
     ]
 
     input_file = tmp_path / "input_stable.ll"
@@ -97,17 +100,18 @@ def test_unparse_roundtrip_mixed_ids_stable(tmp_path):
 
     assert output_lines == expected_content
 
+
 def test_unparse_roundtrip_mixed_ids(tmp_path):
     # Create a test .ll file with mixed IDs
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!llvm.dbg.cu = !{!1}'
+        "!llvm.dbg.cu = !{!1}",
     ]
 
     # Expected order: named metadata first, then numeric IDs
     expected_content = [
-        '!llvm.dbg.cu = !{!1}',
-        '!1 = !DIFile(filename: "test.c", directory: "/tmp")'
+        "!llvm.dbg.cu = !{!1}",
+        '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
     ]
 
     input_file = tmp_path / "input_mixed.ll"
@@ -127,10 +131,9 @@ def test_unparse_roundtrip_mixed_ids(tmp_path):
 
     assert output_content == expected_content
 
+
 def test_cli_demangle_matcher_itanium(tmp_path):
-    input_content = [
-        '!1 = !DISubprogram(name: "_Z3fooi")'
-    ]
+    input_content = ['!1 = !DISubprogram(name: "_Z3fooi")']
     input_file = tmp_path / "input_itanium.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -155,10 +158,9 @@ def test_cli_demangle_matcher_itanium(tmp_path):
                                 match_found = True
                     assert match_found
 
+
 def test_cli_matcher_query(tmp_path):
-    input_content = [
-        '!1 = !DIBasicType(name: "int", size: 32)'
-    ]
+    input_content = ['!1 = !DIBasicType(name: "int", size: 32)']
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -175,6 +177,7 @@ def test_cli_matcher_query(tmp_path):
                         if "Match 1 at !1" in str(arg):
                             match_found = True
                 assert match_found
+
 
 def test_cli_fuzzy_matcher(tmp_path):
     input_content = [
@@ -197,10 +200,9 @@ def test_cli_fuzzy_matcher(tmp_path):
                             match_found = True
                 assert match_found
 
+
 def test_cli_demangle_matcher(tmp_path):
-    input_content = [
-        '!1 = !DISubprogram(name: "_Z3fooi")'
-    ]
+    input_content = ['!1 = !DISubprogram(name: "_Z3fooi")']
     input_file = tmp_path / "input_demangle.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -222,14 +224,15 @@ def test_cli_demangle_matcher(tmp_path):
                                 match_found = True
                     assert match_found
 
+
 def test_unparse_preserves_ir(tmp_path):
     input_content = [
-        '; ModuleID = \'test\'',
-        'define void @foo() {',
-        '  ret void',
-        '}',
-        '',
-        '!0 = !{!"metadata"}'
+        "; ModuleID = 'test'",
+        "define void @foo() {",
+        "  ret void",
+        "}",
+        "",
+        '!0 = !{!"metadata"}',
     ]
     input_file = tmp_path / "input_ir.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -247,15 +250,16 @@ def test_unparse_preserves_ir(tmp_path):
     # Check that IR parts are preserved exactly
     assert "define void @foo() {" in output_text
     assert "  ret void" in output_text
-    assert "!0 = !{!\"metadata\"}" in output_text
+    assert '!0 = !{!"metadata"}' in output_text
+
 
 def test_unparse_preserves_ir_with_drops(tmp_path):
     input_content = [
-        'define void @foo() {',
-        '  ret void',
-        '}',
+        "define void @foo() {",
+        "  ret void",
+        "}",
         '!0 = !{!"keep"}',
-        '!1 = !{!"drop"}'
+        '!1 = !{!"drop"}',
     ]
     input_file = tmp_path / "input_ir_drop.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -274,16 +278,17 @@ def test_unparse_preserves_ir_with_drops(tmp_path):
     output_text = output_file.read_text()
 
     assert "define void @foo() {" in output_text
-    assert "!0 = !{!\"keep\"}" in output_text
-    assert "!1 = !{!\"drop\"}" not in output_text
+    assert '!0 = !{!"keep"}' in output_text
+    assert '!1 = !{!"drop"}' not in output_text
+
 
 def test_cli_force_drop(tmp_path):
     input_content = [
-        'define void @foo() {',
-        '  ret void',
-        '}',
-        '!0 = !{!1}',
-        '!1 = !{!"referenced"}'
+        "define void @foo() {",
+        "  ret void",
+        "}",
+        "!0 = !{!1}",
+        '!1 = !{!"referenced"}',
     ]
     input_file = tmp_path / "input_force.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -330,11 +335,11 @@ def test_cli_force_drop(tmp_path):
 def test_cli_overwrite(tmp_path):
 
     input_content = [
-        'define void @foo() !dbg !0 {',
-        '  ret void',
-        '}',
+        "define void @foo() !dbg !0 {",
+        "  ret void",
+        "}",
         '!0 = !{!"keep"}',
-        '!1 = !{!"drop"}'
+        '!1 = !{!"drop"}',
     ]
     input_file = tmp_path / "input_sweep.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -358,10 +363,9 @@ def test_cli_overwrite(tmp_path):
     assert '!0 = !{!"keep"}' in output_text
     assert '!1 = !{!"drop"}' not in output_text
 
+
 def test_cli_combined_demangle_fuzzy(tmp_path):
-    input_content = [
-        '!1 = !DISubprogram(name: "_Z3fooi")'
-    ]
+    input_content = ['!1 = !DISubprogram(name: "_Z3fooi")']
     input_file = tmp_path / "input_combined.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -382,12 +386,13 @@ def test_cli_combined_demangle_fuzzy(tmp_path):
                                 match_found = True
                     assert match_found
 
+
 def test_cli_node_only_flag(tmp_path):
     input_content = [
-        '!1 = !DICompositeType(tag: DW_TAG_structure_type, '
+        "!1 = !DICompositeType(tag: DW_TAG_structure_type, "
         'name: "MyStruct", elements: !2)',
-        '!2 = !{ !3 }',
-        '!3 = !DIBasicType(name: "int", size: 32)'
+        "!2 = !{ !3 }",
+        '!3 = !DIBasicType(name: "int", size: 32)',
     ]
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -396,7 +401,7 @@ def test_cli_node_only_flag(tmp_path):
     with patch("sys.argv", ["dimeta", str(input_file)]):
         with patch(
             "builtins.input",
-            side_effect=['m -n composite_type(has_name("MyStruct"))', "exit"]
+            side_effect=['m -n composite_type(has_name("MyStruct"))', "exit"],
         ):
             with patch("builtins.print") as mock_print:
                 cli.main()
@@ -413,19 +418,20 @@ def test_cli_node_only_flag(tmp_path):
                 assert "Match 1 at !1" in full_output
                 # Should show the root node
                 assert (
-                    '!1 = !DICompositeType(tag: DW_TAG_structure_type, '
+                    "!1 = !DICompositeType(tag: DW_TAG_structure_type, "
                     'name: "MyStruct", elements: !2)'
                 ) in full_output
                 # Should NOT show the child node !3 or the tree structure
                 assert "└─" not in full_output
                 assert "!3 = !DIBasicType" not in full_output
 
+
 def test_cli_node_only_long_flag(tmp_path):
     input_content = [
-        '!1 = !DICompositeType(tag: DW_TAG_structure_type, '
+        "!1 = !DICompositeType(tag: DW_TAG_structure_type, "
         'name: "MyStruct", elements: !2)',
-        '!2 = !{ !3 }',
-        '!3 = !DIBasicType(name: "int", size: 32)'
+        "!2 = !{ !3 }",
+        '!3 = !DIBasicType(name: "int", size: 32)',
     ]
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -434,7 +440,7 @@ def test_cli_node_only_long_flag(tmp_path):
     with patch("sys.argv", ["dimeta", str(input_file)]):
         with patch(
             "builtins.input",
-            side_effect=['m --node-only composite_type(has_name("MyStruct"))', "exit"]
+            side_effect=['m --node-only composite_type(has_name("MyStruct"))', "exit"],
         ):
             with patch("builtins.print") as mock_print:
                 cli.main()
@@ -448,20 +454,21 @@ def test_cli_node_only_long_flag(tmp_path):
 
                 assert "Match 1 at !1" in full_output
                 assert (
-                    '!1 = !DICompositeType(tag: DW_TAG_structure_type, '
+                    "!1 = !DICompositeType(tag: DW_TAG_structure_type, "
                     'name: "MyStruct", elements: !2)'
                 ) in full_output
                 assert "└─" not in full_output
+
 
 def test_cli_mixed_flags(tmp_path):
     # Verify that -n and -v can coexist (though -n suppresses the tree,
     # so -v might be redundant for the tree structure, but the code
     # shouldn't crash and should respect -n)
     input_content = [
-        '!1 = !DICompositeType(tag: DW_TAG_structure_type, '
+        "!1 = !DICompositeType(tag: DW_TAG_structure_type, "
         'name: "MyStruct", elements: !2)',
-        '!2 = !{ !3 }',
-        '!3 = !DIBasicType(name: "int", size: 32)'
+        "!2 = !{ !3 }",
+        '!3 = !DIBasicType(name: "int", size: 32)',
     ]
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -469,7 +476,7 @@ def test_cli_mixed_flags(tmp_path):
     with patch("sys.argv", ["dimeta", str(input_file)]):
         with patch(
             "builtins.input",
-            side_effect=['m -n -v composite_type(has_name("MyStruct"))', "exit"]
+            side_effect=['m -n -v composite_type(has_name("MyStruct"))', "exit"],
         ):
             with patch("builtins.print") as mock_print:
                 cli.main()
@@ -485,23 +492,21 @@ def test_cli_mixed_flags(tmp_path):
                 # Shallow should win over verbose in terms of recursion
                 assert "└─" not in full_output
 
+
 def test_cli_print_node(tmp_path):
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!2 = !DICompositeType(tag: DW_TAG_structure_type, '
+        "!2 = !DICompositeType(tag: DW_TAG_structure_type, "
         'name: "MyStruct", elements: !3)',
-        '!3 = !{ !4 }',
-        '!4 = !DIBasicType(name: "int", size: 32)'
+        "!3 = !{ !4 }",
+        '!4 = !DIBasicType(name: "int", size: 32)',
     ]
     input_file = tmp_path / "input.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
     # Test p !2 (deep default)
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch(
-            "builtins.input",
-            side_effect=['p !2', "exit"]
-        ):
+        with patch("builtins.input", side_effect=["p !2", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
 
@@ -517,7 +522,7 @@ def test_cli_print_node(tmp_path):
 
     # Test p -n !2 (shallow)
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['p -n !2', "exit"]):
+        with patch("builtins.input", side_effect=["p -n !2", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
 
@@ -533,7 +538,7 @@ def test_cli_print_node(tmp_path):
 
     # Test p 2 (numeric ID without !)
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['p 2', "exit"]):
+        with patch("builtins.input", side_effect=["p 2", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
 
@@ -548,7 +553,7 @@ def test_cli_print_node(tmp_path):
 
     # Check for invalid node
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['p !999', "exit"]):
+        with patch("builtins.input", side_effect=["p !999", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
 
@@ -564,7 +569,7 @@ def test_cli_print_node(tmp_path):
 def test_cli_drop_matcher(tmp_path):
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!2 = !DIBasicType(name: "int", size: 32)'
+        '!2 = !DIBasicType(name: "int", size: 32)',
     ]
     input_file = tmp_path / "input_drop_matcher.ll"
     input_file.write_text("\n".join(input_content) + "\n")
@@ -591,17 +596,18 @@ def test_cli_drop_matcher(tmp_path):
     out_text = output_file.read_text()
     assert '!2 = !DIBasicType(name: "int", size: 32)' not in out_text
 
+
 def test_cli_drop_matcher_force(tmp_path):
     input_content = [
         '!1 = !DIFile(filename: "test.c", directory: "/tmp")',
-        '!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, size: 64)'
+        "!2 = !DICompositeType(tag: DW_TAG_array_type, baseType: !1, size: 64)",
     ]
     input_file = tmp_path / "input_drop_matcher_force.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
     # Try to drop !1 without force - should fail
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['drop file_node()', "exit"]):
+        with patch("builtins.input", side_effect=["drop file_node()", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
                 assert any(
@@ -612,7 +618,7 @@ def test_cli_drop_matcher_force(tmp_path):
 
     # Try to drop with force
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['drop -f file_node()', "exit"]):
+        with patch("builtins.input", side_effect=["drop -f file_node()", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
                 assert any(
@@ -620,15 +626,14 @@ def test_cli_drop_matcher_force(tmp_path):
                     for args, kwargs in mock_print.call_args_list
                 )
 
+
 def test_cli_drop_matcher_no_match(tmp_path):
-    input_content = [
-        '!1 = !DIFile(filename: "test.c", directory: "/tmp")'
-    ]
+    input_content = ['!1 = !DIFile(filename: "test.c", directory: "/tmp")']
     input_file = tmp_path / "input_no_match.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
     with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch("builtins.input", side_effect=['drop basic_type()', "exit"]):
+        with patch("builtins.input", side_effect=["drop basic_type()", "exit"]):
             with patch("builtins.print") as mock_print:
                 cli.main()
                 assert any(
@@ -638,9 +643,7 @@ def test_cli_drop_matcher_no_match(tmp_path):
 
 
 def test_unparse_overwrite(tmp_path):
-    input_content = [
-        '!0 = !{!"original"}'
-    ]
+    input_content = ['!0 = !{!"original"}']
     input_file = tmp_path / "to_overwrite.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -658,10 +661,9 @@ def test_unparse_overwrite(tmp_path):
     output_text = input_file.read_text().strip()
     assert output_text == ""
 
+
 def test_unparse_overwrite_long_flag(tmp_path):
-    input_content = [
-        '!0 = !{!"original"}'
-    ]
+    input_content = ['!0 = !{!"original"}']
     input_file = tmp_path / "to_overwrite_long.ll"
     input_file.write_text("\n".join(input_content) + "\n")
 
@@ -673,6 +675,7 @@ def test_unparse_overwrite_long_flag(tmp_path):
     output_text = input_file.read_text().strip()
     assert output_text == '!0 = !{!"original"}'
 
+
 def test_unparse_overwrite_error_with_payload(tmp_path):
     input_file = tmp_path / "test.ll"
     input_file.write_text("!0 = !{}\n")
@@ -682,10 +685,8 @@ def test_unparse_overwrite_error_with_payload(tmp_path):
             with patch("builtins.print") as mock_print:
                 cli.main()
                 assert any(
-                    (
-                        "Error: Cannot provide a filename when using "
-                        "--overwrite."
-                    ) in str(args)
+                    ("Error: Cannot provide a filename when using --overwrite.")
+                    in str(args)
                     for args, kwargs in mock_print.call_args_list
                 )
 
