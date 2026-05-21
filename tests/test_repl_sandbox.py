@@ -19,6 +19,7 @@ def test_repl_sandbox_allows_whitelisted_calls():
 
     assert result == "matched_matched_matched_foo"
 
+
 def test_repl_sandbox_rejects_unauthorized_ast_nodes():
     globals_dict = {}
 
@@ -35,14 +36,14 @@ def test_repl_sandbox_rejects_unauthorized_ast_nodes():
             execute_safely(user_input, globals_dict)
         assert "Unauthorized AST node" in str(exc.value)
 
+
 def test_repl_sandbox_builtins_wiped():
     globals_dict = {}
-    malicious_inputs_builtins = [
-        "eval('1+1')"
-    ]
+    malicious_inputs_builtins = ["eval('1+1')"]
     for user_input in malicious_inputs_builtins:
         with pytest.raises(NameError):
             execute_safely(user_input, globals_dict)
+
 
 def test_repl_sandbox_catches_syntax_error():
     with pytest.raises(ValueError) as exc:

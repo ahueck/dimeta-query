@@ -15,10 +15,12 @@ def test_ref_counting():
     assert node_map["2"].ref_count == 1
     assert node_map["1"].ref_count == 0
 
+
 def test_ref_counting_cycle():
     node_map = {}
     parse_metadata("!1 = !{!1}", node_map)
     assert node_map["1"].ref_count == 1
+
 
 def test_safe_drop():
     node_map = {}
@@ -33,6 +35,7 @@ def test_safe_drop():
 
     # Cascade drop should happen because !2's ref count drops to 0
     assert "2" not in node_map
+
 
 def test_cascading_drop():
     node_map = {}
@@ -50,6 +53,7 @@ def test_cascading_drop():
     assert "2" not in node_map
     assert "3" not in node_map
 
+
 def test_cycle_drop():
     node_map = {}
     # Cycle !1 <-> !2
@@ -62,6 +66,7 @@ def test_cycle_drop():
     drop_node("1", node_map, force=True)
     assert "1" not in node_map
     assert "2" not in node_map
+
 
 def test_force_drop_double_decrement():
     node_map = {}
@@ -77,14 +82,15 @@ def test_force_drop_double_decrement():
 
     # Drop !2 directly
     drop_node("2", node_map, force=True)
-    assert "2" in node_map # Stays as proxy because !1 and !4 reference it
+    assert "2" in node_map  # Stays as proxy because !1 and !4 reference it
     assert node_map["2"]._target is None
-    assert "3" not in node_map # Cascade drops !3
+    assert "3" not in node_map  # Cascade drops !3
 
     # Drop !1 (parent of dropped !2)
     drop_node("1", node_map)
     assert "1" not in node_map
-    assert node_map["2"].ref_count == 1 # Now only !4 references it
+    assert node_map["2"].ref_count == 1  # Now only !4 references it
+
 
 def test_force_drop_reverts_to_proxy():
     node_map = {}
@@ -108,6 +114,7 @@ def test_force_drop_reverts_to_proxy():
 
     assert "3" not in node_map
 
+
 def test_unresolved_proxy_drop():
     node_map = {}
     # !1 -> !2, but !2 is never defined
@@ -121,6 +128,7 @@ def test_unresolved_proxy_drop():
     assert "1" not in node_map
     # node 2 is removed because its ref_count goes to 0, which triggers _cascading_drop
     assert "2" not in node_map
+
 
 def test_nested_inline_tuple_ref_count():
     node_map = {}
@@ -136,6 +144,7 @@ def test_nested_inline_tuple_ref_count():
 
     assert "1" not in node_map
     assert "2" not in node_map
+
 
 def test_cascading_drop_reclaims_memory():
     node_map = {}
@@ -154,15 +163,17 @@ def test_cascading_drop_reclaims_memory():
     assert n1_ref() is None
     assert n2_ref() is None
 
+
 def test_deep_cascading_drop():
     import sys
+
     # Create a chain deeper than the current recursion limit
     limit = sys.getrecursionlimit()
     depth = limit + 100
     node_map = {}
 
     for i in range(depth):
-        parse_metadata(f"!{i} = !{{!{i+1}}}", node_map)
+        parse_metadata(f"!{i} = !{{!{i + 1}}}", node_map)
     parse_metadata(f"!{depth} = !{{}}", node_map)
 
     # If recursive, this would raise RecursionError

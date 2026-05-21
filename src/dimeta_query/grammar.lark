@@ -1,5 +1,7 @@
 ?start: metadata_def
 
+metadata_defs: metadata_def+
+
 ?metadata_def: node_id "=" "distinct" node_payload -> distinct_def
              | node_id "=" node_payload            -> normal_def
 
