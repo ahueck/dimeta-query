@@ -150,12 +150,7 @@ class MetadataTransformer(Transformer[Any, Any]):
 
 
 _GRAMMAR = resources.files(__package__).joinpath("grammar.lark").read_text()
-_PARSER = Lark(
-    _GRAMMAR,
-    start=["metadata_def", "metadata_defs", "property_list", "operand_list"],
-    parser="lalr",
-    propagate_positions=False,
-)
+
 
 _TLS = threading.local()
 

@@ -1,6 +1,3 @@
-from types import SimpleNamespace
-from typing import Any
-
 from .graph_manager import drop_node
 from .matchers import (
     composite_type,
@@ -19,17 +16,6 @@ from .modifiers import demangle, fuzzy
 from .parser import MetadataParseError, parse_metadata, validate_graph
 from .query import BaseMatcher, MatchResult, evaluate_query
 from .version import __version__
-
-
-def _missing_run_tui(*_: Any, **__: Any) -> None:
-    raise ImportError("Textual TUI dependencies are not installed")
-
-
-tui: Any
-try:
-    from . import tui as tui
-except Exception:
-    tui = SimpleNamespace(run_tui=_missing_run_tui)
 
 __all__ = [
     "__version__",
@@ -56,5 +42,4 @@ __all__ = [
     "has_property",
     "fuzzy",
     "demangle",
-    "tui",
 ]

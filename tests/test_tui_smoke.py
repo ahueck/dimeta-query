@@ -230,13 +230,13 @@ def test_llvm_highlight_query_compiles_and_includes_metadata_captures():
     snippet_dbg = b"#dbg_declare(!1, !2, !3, !4)\n"
     tree_dbg = parser.parse(snippet_dbg)
     caps_dbg = cur.captures(tree_dbg.root_node)
-    
+
     # The whole record (or at least the prefix) should be @keyword.
     # But 'declare' should NOT be @keyword.function.
     all_capture_names = set(caps_dbg.keys())
     assert "keyword" in all_capture_names
     assert "keyword.function" not in all_capture_names
-    
+
     # Normal declare SHOULD still be caught.
     snippet_normal = b"declare void @foo()\n"
     tree_normal = parser.parse(snippet_normal)

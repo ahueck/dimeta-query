@@ -6,8 +6,10 @@ import subprocess
 import sys
 import tempfile
 
-if importlib.util.find_spec("readline"):
+try:
     import readline  # noqa: F401  # Enables arrow keys history and better input in the REPL
+except ImportError:
+    pass
 from typing import Any, Dict, Optional
 
 from .formatter import format_ascii_tree, format_flat_list

@@ -25,9 +25,10 @@ dev = [
     "shiv",
 ]
 tui = [
-    "textual[syntax]>=0.60",
+    "textual>=8.2.5",
     "textual-diff-view",
     "tree-sitter-llvm",
+    "tree-sitter",
 ]
 
 [project.scripts]

@@ -30,4 +30,4 @@ class demangle(StringModifier):
 
         if isinstance(self.expected, StringModifier):
             return self.expected.evaluate(demangled)
-        return demangled == self.expected
+        return bool(demangled == self.expected)

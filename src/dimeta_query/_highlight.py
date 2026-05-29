@@ -157,7 +157,6 @@ def _get_cached_language_and_query() -> Optional[Tuple["Language", "TSQuery"]]:
     if _QUERY_CACHE is False:
         return None
     if _QUERY_CACHE is not None:
-        # Already a (Language, Query) tuple.
         assert isinstance(_QUERY_CACHE, tuple)
         return _QUERY_CACHE
 
@@ -168,16 +167,13 @@ def _get_cached_language_and_query() -> Optional[Tuple["Language", "TSQuery"]]:
     lang, query_src = loaded
     try:
         from tree_sitter import Query
-    except Exception:
-        _QUERY_CACHE = False
-        return None
-    try:
+
         query = Query(lang, query_src)
+        _QUERY_CACHE = (lang, query)
+        return _QUERY_CACHE
     except Exception:
         _QUERY_CACHE = False
         return None
-    _QUERY_CACHE = (lang, query)
-    return _QUERY_CACHE
 
 
 def highlight_llvm_to_content(text: str) -> Content:
