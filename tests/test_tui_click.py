@@ -178,7 +178,9 @@ async def test_right_click_metadata_print(tmp_path):
 
         # Simulate Right Click (button 3)
         from textual.events import Click
-        with mock.patch.object(ta, "get_target_document_location", return_value=doc_loc):
+        with mock.patch.object(
+            ta, "get_target_document_location", return_value=doc_loc
+        ):
             event = Click(
                 widget=ta,
                 x=0,
@@ -221,7 +223,9 @@ async def test_jump_from_results_to_source(tmp_path):
         row, col = results_ta.document.get_location_from_index(m_idx)
 
         from textual.events import Click
-        with mock.patch.object(results_ta, "get_target_document_location", return_value=(row, col)):
+        with mock.patch.object(
+            results_ta, "get_target_document_location", return_value=(row, col)
+        ):
             event = Click(
                 widget=results_ta,
                 x=0,

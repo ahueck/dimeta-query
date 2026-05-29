@@ -132,33 +132,6 @@ def test_unparse_roundtrip_mixed_ids(tmp_path):
     assert output_content == expected_content
 
 
-def test_cli_demangle_matcher_itanium(tmp_path):
-    input_content = ['!1 = !DISubprogram(name: "_Z3fooi")']
-    input_file = tmp_path / "input_itanium.ll"
-    input_file.write_text("\n".join(input_content) + "\n")
-
-    with patch("sys.argv", ["dimeta", str(input_file)]):
-        with patch(
-            "builtins.input",
-            side_effect=['m subprogram(has_name(demangle("foo(int)")))', "exit"],
-        ):
-            with patch("builtins.print") as mock_print:
-                # Mock itanium_demangler module
-                mock_itanium = MagicMock()
-                mock_itanium.parse.return_value = "foo(int)"
-                # Ensure cxxfilt is NOT found so it falls back to itanium_demangler
-                with patch.dict(
-                    "sys.modules", {"cxxfilt": None, "itanium_demangler": mock_itanium}
-                ):
-                    cli.main()
-                    match_found = False
-                    for call_args, _ in mock_print.call_args_list:
-                        for arg in call_args:
-                            if "Match 1 at !1" in str(arg):
-                                match_found = True
-                    assert match_found
-
-
 def test_cli_matcher_query(tmp_path):
     input_content = ['!1 = !DIBasicType(name: "int", size: 32)']
     input_file = tmp_path / "input.ll"

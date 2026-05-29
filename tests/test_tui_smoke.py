@@ -226,6 +226,24 @@ def test_llvm_highlight_query_compiles_and_includes_metadata_captures():
     assert "!0" in captures.get("tag", set())
     assert "!0" in captures.get("number", set())
 
+    # Functional check: #dbg_declare should not split 'declare' out as a keyword.
+    snippet_dbg = b"#dbg_declare(!1, !2, !3, !4)\n"
+    tree_dbg = parser.parse(snippet_dbg)
+    caps_dbg = cur.captures(tree_dbg.root_node)
+    
+    # The whole record (or at least the prefix) should be @keyword.
+    # But 'declare' should NOT be @keyword.function.
+    all_capture_names = set(caps_dbg.keys())
+    assert "keyword" in all_capture_names
+    assert "keyword.function" not in all_capture_names
+    
+    # Normal declare SHOULD still be caught.
+    snippet_normal = b"declare void @foo()\n"
+    tree_normal = parser.parse(snippet_normal)
+    caps_normal = cur.captures(tree_normal.root_node)
+    assert "keyword.function" in caps_normal
+    assert any(n.text == b"declare" for n in caps_normal["keyword.function"])
+
 
 @pytest.mark.asyncio
 async def test_tui_works_without_llvm_highlighting(tmp_path, monkeypatch):

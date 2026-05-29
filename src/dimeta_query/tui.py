@@ -34,6 +34,7 @@ from . import cli as cli_module
 from ._highlight import highlight_llvm_to_content, load_llvm_language_and_query
 from .history import HistoryManager
 from .ir import IRManager
+from .version import __version__
 
 # Commands that mutate IRManager state and therefore require a source-view refresh.
 _MUTATING_COMMANDS = frozenset({"drop", "sweep", "undo", "redo"})
@@ -349,6 +350,8 @@ class WindowedTextAreaSourceView:
 
 class DimetaApp(App[None]):
     """Interactive Textual UI for exploring and mutating LLVM IR metadata."""
+
+    TITLE = f"dimeta-query v{__version__}"
 
     CSS = """
     Screen {

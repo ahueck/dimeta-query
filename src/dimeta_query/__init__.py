@@ -18,6 +18,7 @@ from .model import MDGenericTuple, MDNode, MDSpecializedNode, UnresolvedProxyErr
 from .modifiers import demangle, fuzzy
 from .parser import MetadataParseError, parse_metadata, validate_graph
 from .query import BaseMatcher, MatchResult, evaluate_query
+from .version import __version__
 
 
 def _missing_run_tui(*_: Any, **__: Any) -> None:
@@ -31,6 +32,7 @@ except Exception:
     tui = SimpleNamespace(run_tui=_missing_run_tui)
 
 __all__ = [
+    "__version__",
     "parse_metadata",
     "validate_graph",
     "MetadataParseError",
