@@ -164,6 +164,94 @@ async def test_jump_metadata(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_right_click_metadata_print(tmp_path):
+    app = _build_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view")
+        results = app.query_one("#results-view")
+
+        # Find !0 in the text
+        text = ta.text
+        m_idx = text.find("!0")
+        doc_loc = ta.document.get_location_from_index(m_idx)
+
+        # Simulate Right Click (button 3)
+        from textual.events import Click
+
+        with mock.patch.object(
+            ta, "get_target_document_location", return_value=doc_loc
+        ):
+            event = Click(
+                widget=ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=3,
+                shift=False,
+                meta=False,
+                ctrl=False,
+            )
+            await app.on_click(event)
+
+        # Wait for worker to finish (it runs cli command in thread)
+        await pilot.pause()
+
+        # Check results view for "Node !0:" which is the output of 'p !0'
+        assert "Node !0:" in results.text
+        assert "MDGenericTuple" in results.text or "!" in results.text
+
+
+@pytest.mark.asyncio
+async def test_jump_from_results_to_source(tmp_path):
+    app = _build_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        source_ta = app.query_one("#source-view")
+        results_ta = app.query_one("#results-view")
+
+        # 1. Populate results view with a metadata print
+        # !0 is at the end of SAMPLE_IR
+        await app._run_captured("p", app._default_flags(), "!0")
+        await pilot.pause()
+
+        assert "Node !0:" in results_ta.text
+
+        # 2. Find "!0" in results view and click it
+        text = results_ta.text
+        m_idx = text.find("!0")
+        row, col = results_ta.document.get_location_from_index(m_idx)
+
+        from textual.events import Click
+
+        with mock.patch.object(
+            results_ta, "get_target_document_location", return_value=(row, col)
+        ):
+            event = Click(
+                widget=results_ta,
+                x=0,
+                y=0,
+                delta_x=0,
+                delta_y=0,
+                button=1,
+                shift=False,
+                meta=False,
+                ctrl=False,
+            )
+            await app.on_click(event)
+
+        # 3. Source view should have jumped to !0 definition
+        # Find where !0 is in source text to know expected line
+        src_text = source_ta.text
+        src_m_idx = src_text.find("!0")
+        src_row, _ = source_ta.document.get_location_from_index(src_m_idx)
+
+        assert source_ta.cursor_location[0] == src_row
+        assert source_ta.selected_text == "!0"
+
+
+@pytest.mark.asyncio
 async def test_jump_quoted_identifier(tmp_path):
     app = _build_app(tmp_path)
     async with app.run_test() as pilot:

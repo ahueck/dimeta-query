@@ -27,8 +27,9 @@ from __future__ import annotations
 
 import bisect
 import warnings
+from functools import lru_cache
 from importlib.resources import files
-from typing import TYPE_CHECKING, Optional, Tuple, Union
+from typing import TYPE_CHECKING
 
 from textual.content import Content, Span
 
@@ -74,7 +75,8 @@ class ByteToCharMap:
         return c_idx + 1 + (byte_offset - (b_start + b_len))
 
 
-def load_llvm_language_and_query() -> Optional[Tuple["Language", str]]:
+@lru_cache(maxsize=1)
+def load_llvm_language_and_query() -> tuple["Language", str] | None:
     """Return ``(Language, highlight_query)`` or ``None`` if unavailable.
 
     All failure modes (missing dependency, missing query file, broken
@@ -146,38 +148,19 @@ _CAPTURE_STYLES: dict[str, str] = {
 }
 
 
-# Cached (Language, compiled Query) pair, or False if loading failed.
-# Loaded lazily on first call to highlight_llvm_to_content.
-_QUERY_CACHE: Union[Tuple["Language", "TSQuery"], bool, None] = None
-
-
-def _get_cached_language_and_query() -> Optional[Tuple["Language", "TSQuery"]]:
+@lru_cache(maxsize=1)
+def _get_cached_language_and_query() -> tuple["Language", "TSQuery"] | None:
     """Lazily load and compile the LLVM tree-sitter query, with caching."""
-    global _QUERY_CACHE
-    if _QUERY_CACHE is False:
-        return None
-    if _QUERY_CACHE is not None:
-        # Already a (Language, Query) tuple.
-        assert isinstance(_QUERY_CACHE, tuple)
-        return _QUERY_CACHE
-
     loaded = load_llvm_language_and_query()
     if loaded is None:
-        _QUERY_CACHE = False
         return None
     lang, query_src = loaded
     try:
         from tree_sitter import Query
+
+        return lang, Query(lang, query_src)
     except Exception:
-        _QUERY_CACHE = False
         return None
-    try:
-        query = Query(lang, query_src)
-    except Exception:
-        _QUERY_CACHE = False
-        return None
-    _QUERY_CACHE = (lang, query)
-    return _QUERY_CACHE
 
 
 def highlight_llvm_to_content(text: str) -> Content:

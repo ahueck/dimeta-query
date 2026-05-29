@@ -93,17 +93,10 @@ def test_matcher_supports_fuzzy_and_demangle():
     assert len(res) == 1
     assert res[0].node.id == "1"
 
-    # Test demangle (if fallback works, this should evaluate correctly or
-    # fallback to raw)
-    # The pure python demangler may not parse `_Z11take_fieldIPiEvT_`
-    # perfectly if we don't have it, but let's test the plumbing using a mock
-    # or a known string.
-    # actually, we can test demangle doesn't crash
+    # Test demangle doesn't crash even if the symbol is invalid or demangling fails.
     res = list(
         evaluate_query([n2], local_variable(has_name(demangle("take_field(int*)"))))
     )
-    # We won't assert len(res) == 1 because the host might not have cxxfilt,
-    # but it shouldn't crash.
 
 
 def test_query_generator_yields_isolated_match_forks():

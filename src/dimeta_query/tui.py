@@ -34,6 +34,7 @@ from . import cli as cli_module
 from ._highlight import highlight_llvm_to_content, load_llvm_language_and_query
 from .history import HistoryManager
 from .ir import IRManager
+from .version import __version__
 
 # Commands that mutate IRManager state and therefore require a source-view refresh.
 _MUTATING_COMMANDS = frozenset({"drop", "sweep", "undo", "redo"})
@@ -350,6 +351,8 @@ class WindowedTextAreaSourceView:
 class DimetaApp(App[None]):
     """Interactive Textual UI for exploring and mutating LLVM IR metadata."""
 
+    TITLE = f"dimeta-query v{__version__}"
+
     CSS = """
     Screen {
         layout: vertical;
@@ -525,21 +528,35 @@ class DimetaApp(App[None]):
             pass
 
     async def on_click(self, event: Click) -> None:
-        """Jump to reference definition on click in the source view."""
+        """Jump to definition on left-click, or print metadata on right-click."""
         try:
-            ta = self.query_one("#source-view", TextArea)
+            source_ta = self.query_one("#source-view", TextArea)
+            results_ta = self.query_one("#results-view", TextArea)
         except Exception:
             return
 
-        is_source = event.widget is not ta and event.control is not ta
-        if event.button != 1 or is_source:
+        is_source_click = event.widget is source_ta or event.control is source_ta
+        is_results_click = event.widget is results_ta or event.control is results_ta
+
+        if not (is_source_click or is_results_click):
             return
 
-        row, col = self._source_view.get_target_document_location(event)
-        try:
-            line = self._source_lines[row]
-        except Exception:
+        if event.button not in (1, 3):
             return
+
+        if is_source_click:
+            row, col = self._source_view.get_target_document_location(event)
+            try:
+                line = self._source_lines[row]
+            except Exception:
+                return
+        else:
+            # Results click: use the TextArea's own location logic.
+            row, col = results_ta.get_target_document_location(event)
+            try:
+                line = results_ta.document.get_line(row)
+            except Exception:
+                return
 
         ref: Optional[str] = None
         for m in _LLVM_REF_RE.finditer(line):
@@ -547,12 +564,23 @@ class DimetaApp(App[None]):
                 ref = m.group()
                 break
 
-        if ref:
-            if self._jump_to_definition(ta, ref, row):
-                ta.focus()
+        if not ref:
+            return
+
+        if event.button == 1:
+            # Left-click: Jump to definition in source view.
+            # When clicking in results, we skip local scope search by passing row=-1.
+            jump_row = row if is_source_click else -1
+            if self._jump_to_definition(source_ta, ref, jump_row):
+                source_ta.focus()
                 event.stop()
-            else:
+            elif is_source_click:
                 await self._show_text(f"No definition found for {ref}.", language=None)
+        elif event.button == 3 and is_source_click:
+            # Right-click: Print metadata details (only from source view).
+            if ref.startswith("!"):
+                await self._run_captured("p", self._default_flags(), ref)
+                event.stop()
 
     def _jump_to_definition(self, ta: TextArea, ref: str, row: int) -> bool:
         """Find and jump to the definition of ref (!N, %var, or @global)."""

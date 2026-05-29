@@ -33,7 +33,8 @@ options:
 The TUI provides an enhanced experience for exploring and modifying metadata:
 
 - **Split-pane Interface**: View source IR and query results simultaneously.
-- **Jump-to-Definition**: Click on any `!id`, `%var`, or `@global` to jump to its definition.
+- **Jump-to-Definition**: Left-click any `!id`, `%var`, or `@global` in either pane to jump to its definition in the source view.
+- **Quick Print**: Right-click any `!id` in the source view to immediately print its details in the results pane.
 - **Integrated Search**: Search through the source IR with `/`.
 - **Keyboard Shortcuts**: 
     - `Ctrl+Q`: Quit

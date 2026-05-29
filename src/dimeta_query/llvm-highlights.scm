@@ -43,10 +43,8 @@
 (_ callee: _ @function)
 (function_header name: _ @function)
 
-[
-  "declare"
-  "define"
-] @keyword.function
+(declare "declare" @keyword.function)
+(fn_define "define" @keyword.function)
 (calling_conv) @keyword.function
 
 [
@@ -107,7 +105,7 @@
 (comment) @comment
 (string) @string
 (cstring) @string
-(label) @label
+(function_body (label) @label)
 (_ inst_name: "ret" @keyword.control.return)
 (float) @constant.numeric.float
 
@@ -211,3 +209,8 @@
 ((specialized_md_value) @constant.builtin
   (#match? @constant.builtin
    "^(FullDebug|LineTablesOnly|NoDebug|DebugDirectivesOnly|Default|GNU|Apple)$"))
+
+; Debug records (non-instruction debug info: #dbg_declare, #dbg_value, etc.)
+; These often fall into ERROR nodes in the current grammar due to the '#' prefix.
+((ERROR) @keyword
+  (#match? @keyword "^#dbg_"))
