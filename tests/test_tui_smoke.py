@@ -704,3 +704,38 @@ async def test_tui_windowed_backend_scrolls_past_first_window(tmp_path, monkeypa
         # Should load a later window instead of stopping at the first chunk.
         assert source_view._window_start > 0
         assert ta.line_number_start == source_view._window_start + 1
+
+
+def test_highlight_loader_records_import_diagnostic(monkeypatch):
+    """Import failures record a diagnostic mentioning the error and Python version."""
+    import builtins
+    import sys
+
+    from dimeta_query._highlight import (
+        _get_cached_language_and_query,
+        get_llvm_highlight_error,
+        load_llvm_language_and_query,
+    )
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "tree_sitter":
+            raise ImportError("simulated ABI mismatch")
+        return real_import(name, *args, **kwargs)
+
+    load_llvm_language_and_query.cache_clear()
+    _get_cached_language_and_query.cache_clear()
+    try:
+        monkeypatch.setattr(builtins, "__import__", fake_import)
+        assert load_llvm_language_and_query() is None
+        err = get_llvm_highlight_error()
+        assert err is not None
+        assert "simulated ABI mismatch" in err
+        assert f"{sys.version_info.major}.{sys.version_info.minor}" in err
+    finally:
+        monkeypatch.undo()
+        load_llvm_language_and_query.cache_clear()
+        _get_cached_language_and_query.cache_clear()
+        # Reset diagnostic state if tree_sitter is installed in this environment.
+        load_llvm_language_and_query()
