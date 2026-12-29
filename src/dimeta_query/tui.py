@@ -31,7 +31,11 @@ from textual.widgets import Footer, Header, Input, TextArea
 from textual_diff_view import DiffView
 
 from . import cli as cli_module
-from ._highlight import highlight_llvm_to_content, load_llvm_language_and_query
+from ._highlight import (
+    get_llvm_highlight_error,
+    highlight_llvm_to_content,
+    load_llvm_language_and_query,
+)
 from .history import HistoryManager
 from .ir import IRManager
 from .version import __version__
@@ -507,8 +511,12 @@ class DimetaApp(App[None]):
             try:
                 text_area.register_language("llvm", lang, query)
                 llvm_registered = True
-            except Exception:
-                pass
+            except Exception as exc:
+                import logging
+
+                logging.getLogger(__name__).warning(
+                    "Failed to register LLVM language with TextArea: %s", exc
+                )
 
         if language == "llvm":
             if llvm_registered:
@@ -522,6 +530,14 @@ class DimetaApp(App[None]):
         self._refresh_subtitle()
         if SOURCE_VIEW_BACKEND == "full-textarea":
             self._source_view.set_content(self._source_text, self._source_lines)
+        highlight_error = get_llvm_highlight_error()
+        if highlight_error is not None:
+            self.notify(
+                highlight_error,
+                title="LLVM highlighting disabled",
+                severity="warning",
+                timeout=8,
+            )
         try:
             self.query_one("#command-input", Input).focus()
         except Exception:

@@ -26,6 +26,8 @@ Two entry points are exposed:
 from __future__ import annotations
 
 import bisect
+import logging
+import sys
 import warnings
 from functools import lru_cache
 from importlib.resources import files
@@ -36,6 +38,14 @@ from textual.content import Content, Span
 if TYPE_CHECKING:
     from tree_sitter import Language
     from tree_sitter import Query as TSQuery
+
+logger = logging.getLogger(__name__)
+_last_load_error: str | None = None
+
+
+def get_llvm_highlight_error() -> str | None:
+    """Return the diagnostic message from the last failed highlighter load."""
+    return _last_load_error
 
 
 class ByteToCharMap:
@@ -79,21 +89,36 @@ class ByteToCharMap:
 def load_llvm_language_and_query() -> tuple["Language", str] | None:
     """Return ``(Language, highlight_query)`` or ``None`` if unavailable.
 
-    All failure modes (missing dependency, missing query file, broken
-    binding) are swallowed and reported as ``None`` so the caller can
-    degrade gracefully to a plain TextArea.
+    All failure modes (missing dependency, ABI mismatch, missing query
+    file, broken binding) are caught and reported as ``None`` so the
+    caller can degrade gracefully to a plain TextArea. The diagnostic
+    reason is logged and exposed via :func:`get_llvm_highlight_error`.
     """
+    global _last_load_error
+    _last_load_error = None
+    py_ver = f"{sys.version_info.major}.{sys.version_info.minor}"
+
     try:
         import tree_sitter_llvm
         from tree_sitter import Language
-    except Exception:
+    except Exception as exc:
+        _last_load_error = (
+            f"LLVM highlighting unavailable: failed to import tree-sitter ({exc}). "
+            f"If running a .pyz zipapp, ensure it matches Python {py_ver}."
+        )
+        logger.warning("%s", _last_load_error)
         return None
 
     try:
         scm = (files("dimeta_query") / "llvm-highlights.scm").read_text(
             encoding="utf-8"
         )
-    except Exception:
+    except Exception as exc:
+        _last_load_error = (
+            "LLVM highlighting unavailable: "
+            f"failed to read llvm-highlights.scm ({exc})."
+        )
+        logger.warning("%s", _last_load_error)
         return None
 
     try:
@@ -103,7 +128,11 @@ def load_llvm_language_and_query() -> tuple["Language", str] | None:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             lang = Language(tree_sitter_llvm.language())
-    except Exception:
+    except Exception as exc:
+        _last_load_error = (
+            f"LLVM highlighting unavailable: failed to initialize LLVM grammar ({exc})."
+        )
+        logger.warning("%s", _last_load_error)
         return None
 
     return lang, scm
