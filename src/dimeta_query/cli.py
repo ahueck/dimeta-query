@@ -129,6 +129,7 @@ def parse_repl_line(line: str) -> tuple[str, dict[str, Any], str]:
         "all": False,
         "reduce": False,
         "overwrite": False,
+        "type_only": False,
     }
     while rest:
         rest = rest.strip()
@@ -187,17 +188,20 @@ def _normalize_node_id(payload: str) -> str:
 
 
 def _format_result(res: MatchResult, flags: dict[str, Any]) -> str:
+    type_only = bool(flags.get("type_only", False))
     if flags["flat"]:
         return format_flat_list(
             res,
             depth=flags["depth"],
             name_only=flags["summary"],
+            type_only=type_only,
         )
     return format_ascii_tree(
         res,
         verbose=flags["verbose"],
         depth=flags["depth"],
         name_only=flags["summary"],
+        type_only=type_only,
     )
 
 
