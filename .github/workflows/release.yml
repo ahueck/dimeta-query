@@ -99,7 +99,7 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v5
         with:
-          pattern: dimeta-query-*-pyz
+          pattern: dimeta-query-*pyz
           path: dist
           merge-multiple: true
 
