@@ -18,14 +18,15 @@ import os
 import re
 import tempfile
 from collections import deque
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, Iterable, List, Optional
 
 from textual import events
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.content import Content
 from textual.events import Click, MouseDown, MouseMove, MouseUp
+from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Footer, Header, Input, TextArea
 from textual_diff_view import DiffView
@@ -403,6 +404,7 @@ class DimetaApp(App[None]):
         Binding("ctrl+t", "enable_type_only", "Types: OFF", show=True),
         Binding("ctrl+t", "disable_type_only", "Types: ON", show=True),
         Binding("f1", "show_help", "Help", show=True),
+        Binding("alt+z", "toggle_results_wrap", "Toggle results wrap", show=False),
         Binding("n", "source_search_next", "Next", show=False),
         Binding("N", "source_search_prev", "Prev", show=False),
         Binding("/", "start_source_search", "Search", show=False),
@@ -438,6 +440,7 @@ class DimetaApp(App[None]):
         self._type_only: bool = False
         self._last_viewable_command: Optional[tuple[str, Dict[str, Any], str]] = None
         self._render_seq: int = 0
+        self._results_wrap: bool = False
 
         self._source_text = self._render_source_text()
         self._source_lines = self._source_text.splitlines()
@@ -481,6 +484,7 @@ class DimetaApp(App[None]):
                 can_focus=True,
                 highlight_cursor_line=False,
                 language=None,
+                soft_wrap=self._results_wrap,
             )
 
         yield Input(
@@ -499,6 +503,7 @@ class DimetaApp(App[None]):
         highlight_cursor_line: bool = True,
         language: Optional[str] = "llvm",
         source_hook: bool = False,
+        soft_wrap: bool = True,
     ) -> TextArea:
         """Build a read-only TextArea with optional highlighting attached."""
         text_area_cls = SourceTextArea if source_hook else TextArea
@@ -508,6 +513,7 @@ class DimetaApp(App[None]):
             show_line_numbers=show_line_numbers,
             show_cursor=show_cursor,
             highlight_cursor_line=highlight_cursor_line,
+            soft_wrap=soft_wrap,
             id=id,
         )
         text_area.can_focus = can_focus
@@ -737,6 +743,25 @@ class DimetaApp(App[None]):
     # ------------------------------------------------------------------
     # Bindings & Actions
     # ------------------------------------------------------------------
+    def get_system_commands(self, screen: Screen[Any]) -> Iterable[SystemCommand]:
+        yield from super().get_system_commands(screen)
+        state = "ON" if self._results_wrap else "OFF"
+        yield SystemCommand(
+            f"Toggle results word wrap ({state})",
+            "Enable or disable soft word wrapping in the results pane (Alt+Z)",
+            self.action_toggle_results_wrap,
+        )
+
+    def action_toggle_results_wrap(self) -> None:
+        self._results_wrap = not self._results_wrap
+        try:
+            results_ta = self.query_one("#results-view", TextArea)
+            results_ta.soft_wrap = self._results_wrap
+        except Exception:
+            pass
+        state = "ON" if self._results_wrap else "OFF"
+        self.notify(f"Results word wrap: {state}", timeout=2)
+
     def check_action(
         self, action: str, parameters: tuple[object, ...]
     ) -> Optional[bool]:
@@ -810,6 +835,7 @@ class DimetaApp(App[None]):
             "  N                Jump to previous match (when source is focused)\n"
             "  :                Focus command input\n"
             "  Ctrl+T           Toggle Full / Types-only metadata tree view\n"
+            "  Alt+Z            Toggle word wrap in the results pane (also in Ctrl+P)\n"
         )
         ta.load_text(ta.text + tui_help)
         ta.scroll_end(animate=False)

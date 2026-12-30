@@ -739,3 +739,61 @@ def test_highlight_loader_records_import_diagnostic(monkeypatch):
         _get_cached_language_and_query.cache_clear()
         # Reset diagnostic state if tree_sitter is installed in this environment.
         load_llvm_language_and_query()
+
+
+@pytest.mark.asyncio
+async def test_tui_results_word_wrap_toggle(tmp_path):
+    """Alt+Z and the Ctrl+P command palette toggle soft_wrap on #results-view only."""
+    from textual.widgets import TextArea
+    from textual.widgets._footer import FooterKey
+
+    app, _ = _build_app(tmp_path)
+    async with app.run_test(size=(80, 24)) as pilot:
+        await pilot.pause()
+        source_ta = app.query_one("#source-view", TextArea)
+        results_ta = app.query_one("#results-view", TextArea)
+
+        # Default: wrapping OFF on results pane, ON on source pane, hidden from Footer.
+        assert results_ta.soft_wrap is False
+        assert source_ta.soft_wrap is True
+        assert all(k.key != "alt+z" for k in app.query(FooterKey))
+
+        # Populate results with a long line exceeding 80 columns.
+        await app._show_text("x" * 200, language=None)
+        await pilot.pause()
+        assert results_ta.max_scroll_x > 0
+
+        # Command palette exposes the toggle with current (OFF) state.
+        wrap_cmds = [
+            c
+            for c in app.get_system_commands(app.screen)
+            if c.title.startswith("Toggle results word wrap")
+        ]
+        assert len(wrap_cmds) == 1
+        assert wrap_cmds[0].title == "Toggle results word wrap (OFF)"
+
+        # Press Alt+Z -> enables wrapping on results pane only.
+        await pilot.press("alt+z")
+        await pilot.pause()
+        assert results_ta.soft_wrap is True
+        assert source_ta.soft_wrap is True
+        assert results_ta.max_scroll_x == 0
+
+        # Palette title reflects updated (ON) state; invoking callback disables wrap.
+        wrap_cmds_on = [
+            c
+            for c in app.get_system_commands(app.screen)
+            if c.title.startswith("Toggle results word wrap")
+        ]
+        assert len(wrap_cmds_on) == 1
+        assert wrap_cmds_on[0].title == "Toggle results word wrap (ON)"
+
+        wrap_cmds_on[0].callback()
+        await pilot.pause()
+        assert results_ta.soft_wrap is False
+        assert results_ta.max_scroll_x > 0
+
+        # Help output mentions Alt+Z.
+        await pilot.press("f1")
+        await pilot.pause()
+        assert "Alt+Z" in results_ta.text

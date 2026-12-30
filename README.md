@@ -41,6 +41,7 @@ The TUI provides an enhanced experience for exploring and modifying metadata:
     - `Ctrl+Q`: Quit
     - `Ctrl+S`: Save in-place
     - `Ctrl+T`: Toggle Full / Types-only metadata tree view
+    - `Alt+Z`: Toggle word wrap in the results pane (off by default; also available via `Ctrl+P` command palette)
     - `F1`: Help
     - `Ctrl+Z/Y`: Undo/Redo
 - **Inline Diff**: Visualize changes directly in the TUI (`diff` command).
