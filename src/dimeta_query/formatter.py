@@ -3,12 +3,42 @@ from typing import List, Set, Tuple
 from dimeta_query.model import MDNode, MDSpecializedNode
 from dimeta_query.query import MatchResult
 
+TYPE_RELATED_EDGES: frozenset[str] = frozenset(
+    {
+        "type",
+        "baseType",
+        "elements",
+        "types",
+        "templateParams",
+        "vtableHolder",
+        "containingType",
+        "extraData",
+        "discriminator",
+        "var",
+        "count",
+        "lowerBound",
+        "upperBound",
+        "stride",
+        "dataLocation",
+        "associated",
+        "allocated",
+        "rank",
+        "bitStride",
+        "stringLength",
+        "thrownTypes",
+        "retainedTypes",
+        "enums",
+    }
+)
 
-def _get_edges(node: MDNode) -> List[Tuple[str, MDNode]]:
+
+def _get_edges(node: MDNode, type_only: bool = False) -> List[Tuple[str, MDNode]]:
     edges: List[Tuple[str, MDNode]] = []
     if node._target:
         if isinstance(node._target, MDSpecializedNode):
             for k, v in node._target.properties.items():
+                if type_only and k not in TYPE_RELATED_EDGES:
+                    continue
                 if isinstance(v, MDNode):
                     edges.append((k, v))
                 elif isinstance(v, list):
@@ -46,6 +76,7 @@ def format_ascii_tree(
     verbose: bool = False,
     depth: int = -1,
     name_only: bool = False,
+    type_only: bool = False,
 ) -> str:
     lines: List[str] = []
     expanded: Set[str] = set()
@@ -66,7 +97,7 @@ def format_ascii_tree(
         else:
             child_prefix = prefix
 
-        edges = _get_edges(node)
+        edges = _get_edges(node, type_only=type_only)
         new_visited = visited | {node.id}
 
         for i, (edge_name, child) in enumerate(edges):
@@ -103,7 +134,10 @@ def format_ascii_tree(
 
 
 def format_flat_list(
-    match_result: MatchResult, depth: int = -1, name_only: bool = False
+    match_result: MatchResult,
+    depth: int = -1,
+    name_only: bool = False,
+    type_only: bool = False,
 ) -> str:
     """Returns a flat, deduplicated list of node texts in the subgraph."""
     lines: List[str] = []
@@ -119,7 +153,7 @@ def format_flat_list(
         if depth >= 0 and current_depth >= depth:
             return
 
-        edges = _get_edges(node)
+        edges = _get_edges(node, type_only=type_only)
         for _, child in edges:
             walk(child, current_depth + 1)
 

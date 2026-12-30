@@ -18,14 +18,15 @@ import os
 import re
 import tempfile
 from collections import deque
-from typing import Any, Callable, Deque, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, Iterable, List, Optional
 
 from textual import events
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SystemCommand
 from textual.binding import Binding
 from textual.containers import VerticalScroll
 from textual.content import Content
 from textual.events import Click, MouseDown, MouseMove, MouseUp
+from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Footer, Header, Input, TextArea
 from textual_diff_view import DiffView
@@ -42,6 +43,9 @@ from .version import __version__
 
 # Commands that mutate IRManager state and therefore require a source-view refresh.
 _MUTATING_COMMANDS = frozenset({"drop", "sweep", "undo", "redo"})
+
+# Commands whose output is a metadata tree/list affected by the Types-only toggle.
+_TREE_VIEW_COMMANDS = frozenset({"p", "m"})
 
 # Regex for metadata (!1), variable (%var), or global (@global) references.
 # Supports quoted identifiers as well.
@@ -397,7 +401,10 @@ class DimetaApp(App[None]):
         Binding("ctrl+z", "undo", "Undo", show=True),
         Binding("ctrl+y", "redo", "Redo", show=True),
         Binding("ctrl+s", "save_inplace", "Save", show=True),
+        Binding("ctrl+t", "enable_type_only", "Types: OFF", show=True),
+        Binding("ctrl+t", "disable_type_only", "Types: ON", show=True),
         Binding("f1", "show_help", "Help", show=True),
+        Binding("alt+z", "toggle_results_wrap", "Toggle results wrap", show=False),
         Binding("n", "source_search_next", "Next", show=False),
         Binding("N", "source_search_prev", "Prev", show=False),
         Binding("/", "start_source_search", "Search", show=False),
@@ -428,6 +435,12 @@ class DimetaApp(App[None]):
         # TUI-only source search state.
         self._source_search_query: Optional[str] = None
         self._source_search_last_loc: Optional[tuple[int, int]] = None
+
+        # Metadata tree view filter state (Full vs. Types-only).
+        self._type_only: bool = False
+        self._last_viewable_command: Optional[tuple[str, Dict[str, Any], str]] = None
+        self._render_seq: int = 0
+        self._results_wrap: bool = False
 
         self._source_text = self._render_source_text()
         self._source_lines = self._source_text.splitlines()
@@ -471,6 +484,7 @@ class DimetaApp(App[None]):
                 can_focus=True,
                 highlight_cursor_line=False,
                 language=None,
+                soft_wrap=self._results_wrap,
             )
 
         yield Input(
@@ -489,6 +503,7 @@ class DimetaApp(App[None]):
         highlight_cursor_line: bool = True,
         language: Optional[str] = "llvm",
         source_hook: bool = False,
+        soft_wrap: bool = True,
     ) -> TextArea:
         """Build a read-only TextArea with optional highlighting attached."""
         text_area_cls = SourceTextArea if source_hook else TextArea
@@ -498,6 +513,7 @@ class DimetaApp(App[None]):
             show_line_numbers=show_line_numbers,
             show_cursor=show_cursor,
             highlight_cursor_line=highlight_cursor_line,
+            soft_wrap=soft_wrap,
             id=id,
         )
         text_area.can_focus = can_focus
@@ -727,6 +743,49 @@ class DimetaApp(App[None]):
     # ------------------------------------------------------------------
     # Bindings & Actions
     # ------------------------------------------------------------------
+    def get_system_commands(self, screen: Screen[Any]) -> Iterable[SystemCommand]:
+        yield from super().get_system_commands(screen)
+        state = "ON" if self._results_wrap else "OFF"
+        yield SystemCommand(
+            f"Toggle results word wrap ({state})",
+            "Enable or disable soft word wrapping in the results pane (Alt+Z)",
+            self.action_toggle_results_wrap,
+        )
+
+    def action_toggle_results_wrap(self) -> None:
+        self._results_wrap = not self._results_wrap
+        try:
+            results_ta = self.query_one("#results-view", TextArea)
+            results_ta.soft_wrap = self._results_wrap
+        except Exception:
+            pass
+        state = "ON" if self._results_wrap else "OFF"
+        self.notify(f"Results word wrap: {state}", timeout=2)
+
+    def check_action(
+        self, action: str, parameters: tuple[object, ...]
+    ) -> Optional[bool]:
+        if action == "enable_type_only":
+            return not self._type_only
+        if action == "disable_type_only":
+            return self._type_only
+        return True
+
+    async def action_enable_type_only(self) -> None:
+        await self.set_type_only(True)
+
+    async def action_disable_type_only(self) -> None:
+        await self.set_type_only(False)
+
+    async def set_type_only(self, enabled: bool) -> None:
+        if self._type_only == enabled:
+            return
+        self._type_only = enabled
+        self.refresh_bindings()
+        if self._last_viewable_command is not None:
+            cmd, base_flags, payload = self._last_viewable_command
+            await self._run_captured(cmd, dict(base_flags), payload)
+
     async def action_source_search_next(self) -> None:
         if self._source_search_query:
             await self._run_source_search(self._source_search_query, forward=True)
@@ -775,6 +834,8 @@ class DimetaApp(App[None]):
             "  n                Jump to next match (when source is focused)\n"
             "  N                Jump to previous match (when source is focused)\n"
             "  :                Focus command input\n"
+            "  Ctrl+T           Toggle Full / Types-only metadata tree view\n"
+            "  Alt+Z            Toggle word wrap in the results pane (also in Ctrl+P)\n"
         )
         ta.load_text(ta.text + tui_help)
         ta.scroll_end(animate=False)
@@ -902,8 +963,14 @@ class DimetaApp(App[None]):
     ) -> None:
         """Dispatch a command through cli.dispatch_command, capturing stdout."""
         # Ensure missing flag keys exist so dispatch_command can index them.
+        base_flags = {k: v for k, v in (flags or {}).items() if k != "type_only"}
         merged_flags = self._default_flags()
-        merged_flags.update(flags or {})
+        merged_flags.update(base_flags)
+        if cmd in _TREE_VIEW_COMMANDS:
+            merged_flags["type_only"] = self._type_only
+
+        self._render_seq += 1
+        seq = self._render_seq
 
         def execute_task() -> tuple[bool, str]:
             buf = io.StringIO()
@@ -927,6 +994,12 @@ class DimetaApp(App[None]):
         worker = self.run_worker(execute_task, thread=True)
         recognized, output = await worker.wait()
 
+        if seq != self._render_seq:
+            if cmd in _MUTATING_COMMANDS:
+                self._refresh_subtitle()
+                await self._refresh_source_view()
+            return
+
         if not output:
             output = "(no output)"
 
@@ -945,7 +1018,15 @@ class DimetaApp(App[None]):
         ):
             language = None
 
-        await self._show_text(output, language=language)
+        is_viewable = cmd in _TREE_VIEW_COMMANDS and language == "llvm"
+        await self._show_text(
+            output,
+            language=language,
+            keep_viewable_command=is_viewable,
+        )
+        if is_viewable:
+            self._last_viewable_command = (cmd, base_flags, payload)
+
         self._refresh_subtitle()
         if cmd in _MUTATING_COMMANDS:
             await self._refresh_source_view()
@@ -991,6 +1072,8 @@ class DimetaApp(App[None]):
         # Hide the persistent results TextArea and mount the diff widget
         # alongside it in the VerticalScroll. Calling _clear_results would
         # remove any previous DiffView; do that first.
+        self._render_seq += 1
+        self._last_viewable_command = None
         await self._remove_diff_widgets()
         result_text_area = self.query_one("#results-view", TextArea)
         result_text_area.display = False
@@ -1007,13 +1090,23 @@ class DimetaApp(App[None]):
             await w.remove()
 
     async def _clear_results(self) -> None:
+        self._render_seq += 1
+        self._last_viewable_command = None
         await self._remove_diff_widgets()
         result_text_area = self.query_one("#results-view", TextArea)
         result_text_area.display = True
         result_text_area.load_text("")
         result_text_area.scroll_home(animate=False)
 
-    async def _show_text(self, text: str, language: Optional[str] = "llvm") -> None:
+    async def _show_text(
+        self,
+        text: str,
+        language: Optional[str] = "llvm",
+        *,
+        keep_viewable_command: bool = False,
+    ) -> None:
+        if not keep_viewable_command:
+            self._last_viewable_command = None
         await self._remove_diff_widgets()
         result_text_area = self.query_one("#results-view", TextArea)
         result_text_area.display = True
@@ -1037,6 +1130,7 @@ class DimetaApp(App[None]):
             "all": False,
             "reduce": False,
             "overwrite": False,
+            "type_only": False,
         }
 
     def _cleanup_temp_files(self) -> None:

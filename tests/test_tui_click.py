@@ -266,3 +266,166 @@ async def test_jump_quoted_identifier(tmp_path):
         # Should jump to line 17 (define)
         assert ta.cursor_location[0] == 17
         assert ta.selected_text == '@"quoted identifier"'
+
+
+TYPE_TREE_IR = (
+    "define void @f() !dbg !2 {\n"
+    "  ret void\n"
+    "}\n"
+    "\n"
+    "!0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1)\n"
+    '!1 = !DIFile(filename: "test.c", directory: "/tmp")\n'
+    '!2 = distinct !DISubprogram(name: "f", scope: !1, file: !1, unit: !0)\n'
+    '!3 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)\n'
+    "!4 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !3, size: 64)\n"
+    '!5 = !DILocalVariable(name: "x", scope: !2, file: !1, type: !4)\n'
+    '!6 = !DILocalVariable(name: "y", scope: !2, file: !1, type: !3)\n'
+)
+
+
+def _build_type_tree_app(tmp_path) -> DimetaApp:
+    ll_file = tmp_path / "types.ll"
+    ll_file.write_text(TYPE_TREE_IR)
+    manager = IRManager()
+    manager.parse_file(str(ll_file))
+    history = HistoryManager()
+    sandbox = setup_sandbox_globals()
+    return DimetaApp(manager, history, sandbox, str(ll_file))
+
+
+async def _right_click_ref(app: DimetaApp, ta, ref: str) -> None:
+    from textual.events import Click
+
+    m_idx = ta.text.find(f"{ref} =")
+    assert m_idx != -1, f"Reference {ref} not found in source view"
+    doc_loc = ta.document.get_location_from_index(m_idx)
+    with mock.patch.object(ta, "get_target_document_location", return_value=doc_loc):
+        event = Click(
+            widget=ta,
+            x=0,
+            y=0,
+            delta_x=0,
+            delta_y=0,
+            button=3,
+            shift=False,
+            meta=False,
+            ctrl=False,
+        )
+        await app.on_click(event)
+
+
+def _footer_ctrl_t_key(app: DimetaApp):
+    from textual.widgets._footer import FooterKey
+
+    matches = [k for k in app.query(FooterKey) if k.key == "ctrl+t"]
+    assert len(matches) == 1
+    return matches[0]
+
+
+@pytest.mark.asyncio
+async def test_right_click_type_only_toggle_via_ctrl_t(tmp_path):
+    app = _build_type_tree_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view")
+        results = app.query_one("#results-view")
+
+        assert _footer_ctrl_t_key(app).description == "Types: OFF"
+
+        # 1. Right-click !5 in default Full mode.
+        await _right_click_ref(app, ta, "!5")
+        await pilot.pause()
+        assert "Node !5:" in results.text
+        assert "!2 = distinct !DISubprogram" in results.text
+        assert "!1 = !DIFile" in results.text
+        assert "!0 = distinct !DICompileUnit" in results.text
+        assert "!4 = !DIDerivedType" in results.text
+        assert "!3 = !DIBasicType" in results.text
+
+        # 2. Press Ctrl+T -> Footer switches to Types: ON and immediately re-renders !5.
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: ON"
+        assert "Node !5:" in results.text
+        assert "!4 = !DIDerivedType" in results.text
+        assert "!3 = !DIBasicType" in results.text
+        assert "!2 = distinct !DISubprogram" not in results.text
+        assert "!1 = !DIFile" not in results.text
+        assert "!0 = distinct !DICompileUnit" not in results.text
+
+        # 3. Right-click !6 while Types: ON -> opens directly in Types-only mode.
+        await _right_click_ref(app, ta, "!6")
+        await pilot.pause()
+        assert "Node !6:" in results.text
+        assert "!3 = !DIBasicType" in results.text
+        assert "!2 = distinct !DISubprogram" not in results.text
+        assert "!1 = !DIFile" not in results.text
+
+        # 4. Press Ctrl+T again -> Footer switches to Types: OFF and restores Full tree.
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: OFF"
+        assert "Node !6:" in results.text
+        assert "!2 = distinct !DISubprogram" in results.text
+        assert "!1 = !DIFile" in results.text
+
+
+@pytest.mark.asyncio
+async def test_type_only_toggle_via_footer_click(tmp_path):
+    app = _build_type_tree_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view")
+        results = app.query_one("#results-view")
+
+        await _right_click_ref(app, ta, "!5")
+        await pilot.pause()
+        assert "!2 = distinct !DISubprogram" in results.text
+
+        # Click the Ctrl+T entry in the bottom Footer bar.
+        await pilot.click(_footer_ctrl_t_key(app))
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: ON"
+        assert "!4 = !DIDerivedType" in results.text
+        assert "!2 = distinct !DISubprogram" not in results.text
+
+        # Click again to switch back to Full mode.
+        await pilot.click(_footer_ctrl_t_key(app))
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: OFF"
+        assert "!2 = distinct !DISubprogram" in results.text
+
+
+@pytest.mark.asyncio
+async def test_type_only_toggle_does_not_overwrite_non_tree_results(tmp_path):
+    app = _build_type_tree_app(tmp_path)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        ta = app.query_one("#source-view")
+        results = app.query_one("#results-view")
+
+        await _right_click_ref(app, ta, "!5")
+        await pilot.pause()
+        assert "Node !5:" in results.text
+
+        # Open help, then toggle Ctrl+T: help should stay intact.
+        await pilot.press("f1")
+        await pilot.pause()
+        assert "Available Commands" in results.text
+        assert "Ctrl+T" in results.text
+
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: ON"
+        assert "Available Commands" in results.text
+        assert "Node !5:" not in results.text
+
+        # Clear results, then toggle Ctrl+T: results should stay empty.
+        await pilot.press("ctrl+l")
+        await pilot.pause()
+        assert results.text == ""
+
+        await pilot.press("ctrl+t")
+        await pilot.pause()
+        assert _footer_ctrl_t_key(app).description == "Types: OFF"
+        assert results.text == ""

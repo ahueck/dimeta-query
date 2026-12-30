@@ -35,10 +35,13 @@ The TUI provides an enhanced experience for exploring and modifying metadata:
 - **Split-pane Interface**: View source IR and query results simultaneously.
 - **Jump-to-Definition**: Left-click any `!id`, `%var`, or `@global` in either pane to jump to its definition in the source view.
 - **Quick Print**: Right-click any `!id` in the source view to immediately print its details in the results pane.
+- **Types-Only Tree View**: Toggle `Ctrl+T` (or click `Types: OFF/ON` in the bottom shortcut bar) to filter metadata trees to type-related edges (`type`, `baseType`, `elements`, `types`, etc.) and immediately re-render the current view without `scope`/`file`/`unit` noise.
 - **Integrated Search**: Search through the source IR with `/`.
 - **Keyboard Shortcuts**: 
     - `Ctrl+Q`: Quit
     - `Ctrl+S`: Save in-place
+    - `Ctrl+T`: Toggle Full / Types-only metadata tree view
+    - `Alt+Z`: Toggle word wrap in the results pane (off by default; also available via `Ctrl+P` command palette)
     - `F1`: Help
     - `Ctrl+Z/Y`: Undo/Redo
 - **Inline Diff**: Visualize changes directly in the TUI (`diff` command).
